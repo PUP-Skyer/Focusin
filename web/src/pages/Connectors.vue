@@ -1,6 +1,7 @@
 <script setup>
 import { onMounted, ref } from 'vue'
 import { get, post, notifyConversationsChanged } from '../api.js'
+import { connectorStatus, emptyConversationText, isQqMail } from '../connector-view.js'
 
 const list = ref([])
 const form = ref({})
@@ -36,6 +37,7 @@ function ensureForm(c, aid = selectedAccount.value[c.key]) {
 
 function selectAccount(c, aid) {
   selectedAccount.value[c.key] = aid || 'new'
+  if (c.key === 'email') c.test = null
   ensureForm(c)
 }
 
@@ -223,9 +225,11 @@ async function saveKeywords(s) {
   }
 }
 
-const status = c => c.ready
-  ? (c.configured ? (c.subscriptions ? '已连接 · 监听中' : '已连接') : '待配置')
-  : '实验预留'
+const status = c => connectorStatus(c, selectedAccount.value[c.key], subs.value)
+const statusTone = c => !c.ready
+  ? 'grp-important'
+  : status(c) === '待配置' ? 'grp-chatter' : 'grp-notice'
+const qqMail = c => isQqMail(c, selectedAccount.value[c.key], form.value[formKey(c)] || {})
 
 const feishuIdentity = () => feishuOauth.value.authorized
   ? `用户身份 · ${feishuOauth.value.user?.name || '已登录'}`
@@ -248,7 +252,7 @@ const feishuIdentity = () => feishuOauth.value.authorized
           @click="open(c)" @keydown.enter.prevent="open(c)" @keydown.space.prevent="open(c)">
           <span :class="['ch-dot', 'ch-' + c.key]" />
           <b>{{ c.name }}</b>
-          <span class="grp" :class="c.ready ? (c.configured ? 'grp-notice' : 'grp-chatter') : 'grp-important'">
+          <span class="grp" :class="statusTone(c)">
             {{ status(c) }}
           </span>
           <span class="arrow">{{ openKey === c.key ? '▾' : '▸' }}</span>
@@ -262,6 +266,13 @@ const feishuIdentity = () => feishuOauth.value.authorized
               @click="selectAccount(c, a.account_key)">{{ a.short_label }}</button>
             <button :class="{ on: selectedAccount[c.key] === 'new' }"
               @click="selectAccount(c, 'new')">＋ 添加其他邮箱</button>
+          </div>
+
+          <div v-if="qqMail(c)" class="safe-note qq-mail-note">
+            <b>QQ 邮箱接入提示</b>
+            <p>请在 QQ 邮箱网页版开启 IMAP/SMTP 服务并生成授权码；服务器填
+              <code>imap.qq.com</code>，端口填 <code>993</code>（SSL）。
+              下方密码请填写授权码，不是 QQ 登录密码。</p>
           </div>
 
           <div v-if="c.key === 'feishu'" class="safe-note">
@@ -351,7 +362,7 @@ const feishuIdentity = () => feishuOauth.value.authorized
                 <em v-if="isSubbed(c.key, conv.conv_key, c.key === 'email' ? selectedAccount[c.key] : '')">监听中</em>
               </li>
               <li v-if="!discover[formKey(c)].conversations.length" class="empty">
-                {{ c.key === 'wechat' ? '没有发现会话，请检查数据库副本与密钥文件' : '没有发现会话（飞书需先把机器人拉进群）' }}
+                {{ emptyConversationText(c) }}
               </li>
             </ul>
 
@@ -447,6 +458,7 @@ const feishuIdentity = () => feishuOauth.value.authorized
 .safe-note { padding: 12px 14px; border: 1px solid var(--line); border-left: 3px solid var(--ok); border-radius: 8px; background: var(--surface-2); }
 .safe-note b { font-size: var(--text-sm); line-height: 1.4; }
 .safe-note p { margin: 5px 0 0; color: var(--text-2); font-size: var(--text-xs); line-height: var(--leading-relaxed); }
+.safe-note code { color: var(--text); font-size: 11px; }
 .oauth-panel {
   padding: 14px; border: 1px solid var(--line); border-left: 3px solid var(--brand);
   border-radius: 10px; background: var(--surface-2);

@@ -90,7 +90,7 @@ export const CHANNEL_META = [
   { key: 'wechat', label: '微信' },
   { key: 'qq', label: 'QQ' },
   { key: 'feishu', label: '飞书' },
-  { key: 'email', label: 'QQ邮箱' },
+  { key: 'email', label: '邮箱' },
   { key: 'dingtalk', label: '钉钉' }
 ]
 
