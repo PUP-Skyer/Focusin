@@ -1,16 +1,26 @@
-const HEADERS = { 'Content-Type': 'application/json' }
+import { demoRequest, demoChatStream, demoUpload } from './demo.js'
 
-async function api(path, opts = {}) {
+const HEADERS = { 'Content-Type': 'application/json' }
+export const IS_DEMO = import.meta.env.VITE_SITES_DEMO === '1'
+
+async function request(path, opts = {}) {
+  if (IS_DEMO) return demoRequest(path, opts)
   const res = await fetch('/api' + path, opts)
   if (!res.ok) {
     let detail = ''
     try { detail = (await res.json()).detail || '' } catch { /* 使用状态码 */ }
     throw new Error(detail ? `${res.status} ${detail}` : `${res.status} ${path}`)
   }
-  return res.json()
+  return res
+}
+
+async function api(path, opts = {}) {
+  return (await request(path, opts)).json()
 }
 
 export const get = (p) => api(p)
+export const put = (p, body) => api(p, { method: 'PUT', headers: HEADERS, body: JSON.stringify(body || {}) })
+export const del = (p) => api(p, { method: 'DELETE' })
 export const post = (p, body) => api(p, { method: 'POST', headers: HEADERS, body: JSON.stringify(body || {}) })
 export function notifyConversationsChanged() {
   window.dispatchEvent(new Event('fi-conversations-changed'))
@@ -18,13 +28,18 @@ export function notifyConversationsChanged() {
 
 /** SSE/NDJSON 流式对话 */
 export async function* chatStream(message, {
-  sessionId = 'legacy', signal, model = '', reasoningEffort = '', attachmentIds = []
+  sessionId = 'legacy', signal, model = '', reasoningEffort = '', attachmentIds = [], skillId = '', channel = ''
 } = {}) {
+  if (IS_DEMO) {
+    yield* demoChatStream(message, { sessionId, signal, model, reasoningEffort, attachmentIds, skillId, channel })
+    return
+  }
   const res = await fetch('/api/chat', {
     method: 'POST', headers: HEADERS, signal,
     body: JSON.stringify({
       message, session_id: sessionId, model,
-      reasoning_effort: reasoningEffort, attachment_ids: attachmentIds
+      reasoning_effort: reasoningEffort, attachment_ids: attachmentIds,
+      skill_id: skillId, channel
     })
   })
   if (!res.ok) throw new Error(`${res.status} /api/chat`)
@@ -48,9 +63,117 @@ export async function* chatStream(message, {
 
 export const chatSessions = () => get('/chat/sessions')
 export const createChatSession = (title = '新对话') => post('/chat/sessions', { title })
+export const renameChatSession = (id, title) => put(`/chat/sessions/${encodeURIComponent(id)}`, { title })
+export const reorderChatSessions = (ids) => put('/chat/sessions/order', { ids })
+export const deleteChatSession = (id) => del(`/chat/sessions/${encodeURIComponent(id)}`)
 export const chatSessionMessages = (id) => get(`/chat/sessions/${encodeURIComponent(id)}/messages`)
 export const runWorkflow = (id, sessionId = '') => post(`/workflows/${encodeURIComponent(id)}/execute`, { session_id: sessionId })
+export const workflowTemplates = () => get('/workflow-builder/templates')
+export const customWorkflows = () => get('/workflow-builder')
+export const saveCustomWorkflow = (body, id = null) => id
+  ? put(`/workflow-builder/${id}`, body) : post('/workflow-builder', body)
+export const removeCustomWorkflow = (id) => del(`/workflow-builder/${id}`)
 export const modelCatalog = () => get('/models')
+export const testModel = (model = '', draft = {}) => post('/models/test', { model, ...draft })
+export const listProviders = () => get('/providers')
+export const providerPresets = () => get('/providers/presets')
+export const discoverModels = (body) => post('/providers/discover', body)
+export const saveProvider = (body, id = null) => id
+  ? put(`/providers/${encodeURIComponent(id)}`, body)
+  : post('/providers', body)
+export const defaultProvider = (id) => post(`/providers/${encodeURIComponent(id)}/default`)
+export const deleteProvider = (id) => del(`/providers/${encodeURIComponent(id)}`)
+export const workbenchData = () => get('/workbench')
+export const workbenchInsights = (params = {}) => {
+  const query = new URLSearchParams(Object.entries(params).filter(([, value]) => value !== '' && value != null))
+  return get(`/workbench/insights?${query}`)
+}
+export const workbenchTurn = (id) => get(`/workbench/turns/${encodeURIComponent(id)}`)
+export const skillCatalog = () => get('/skills')
+export const cancelChat = (requestId) => post(`/chat/cancel/${encodeURIComponent(requestId)}`)
+export const externalApps = () => get('/external-apps')
+export const launchExternalApp = (key, confirm = true) => post(`/external-apps/${encodeURIComponent(key)}/launch`, { confirm })
+export const externalAppConfiguration = (key) => get(`/external-apps/${encodeURIComponent(key)}/configuration`)
+export const agentPresets = () => get('/agents/presets')
+export const knowledgeSources = () => get('/knowledge/sources')
+export const addKnowledgeSource = (body) => post('/knowledge/sources', body)
+export const syncKnowledgeSource = (id) => post(`/knowledge/sources/${id}/sync`)
+export const removeKnowledgeSource = (id) => del(`/knowledge/sources/${id}`)
+export const knowledgeTree = (q = '') => get(`/knowledge/tree?q=${encodeURIComponent(q)}`)
+export const knowledgeItem = (id) => get(`/knowledge/items/${id}`)
+export const listDrafts = () => get('/drafts')
+export const listAssets = () => get('/assets')
+export const browseWorkspace = (id, path = '.') => get(`/workspaces/${encodeURIComponent(id)}/browse?path=${encodeURIComponent(path)}`)
+export const readWorkspaceFile = (id, path) => get(`/workspaces/${encodeURIComponent(id)}/read?path=${encodeURIComponent(path)}`)
+export const listConnectors = () => get('/connectors')
+export const listSubscriptions = () => get('/subscriptions')
+
+export async function siteRequest(path, opts = {}) {
+  const res = await fetch(`/functions/v1/app/api/site${path}`, {
+    credentials: 'same-origin',
+    cache: 'no-store',
+    ...opts,
+    headers: { 'Content-Type': 'application/json', ...(opts.headers || {}) },
+  })
+  if (!res.ok) {
+    let detail = ''
+    try {
+      const payload = await res.json()
+      detail = payload?.error?.message || payload?.error?.code || payload?.detail || ''
+    } catch { /* 使用状态码 */ }
+    const error = new Error(detail ? `${res.status} ${detail}` : `${res.status} ${path}`)
+    error.status = res.status
+    throw error
+  }
+  return res
+}
+
+export const siteApi = async (path, opts = {}) => (await siteRequest(path, opts)).json()
+export const siteSession = () => siteApi('/session')
+export const siteIdentity = async () => {
+  const res = await fetch('/__qoder_auth/me', { credentials: 'same-origin', cache: 'no-store' })
+  if (res.status === 401) return null
+  if (!res.ok) throw new Error(`${res.status} 账号状态读取失败`)
+  return res.json()
+}
+export const siteLoginUrl = (returnPath = '/connectors') =>
+  `/__qoder_auth/start?return_path=${encodeURIComponent(returnPath)}`
+export const saveSiteFeishuApp = body => siteApi('/feishu/app', { method: 'PUT', body: JSON.stringify(body) })
+export const clearSiteFeishuApp = () => siteApi('/feishu/app', { method: 'DELETE' })
+export const startSiteFeishu = () => siteApi('/feishu/oauth/start', { method: 'POST', body: '{}' })
+export const disconnectSiteFeishu = () => siteApi('/feishu', { method: 'DELETE' })
+export const siteFeishuChats = () => siteApi('/feishu/chats')
+export const updateSiteFeishuChat = (id, body) => siteApi(`/feishu/chats/${encodeURIComponent(id)}`, {
+  method: 'PATCH', body: JSON.stringify(body),
+})
+export const syncSiteFeishu = (loadOlder = false) => siteApi('/feishu/sync', {
+  method: 'POST', body: JSON.stringify({ load_older: loadOlder }),
+})
+export const siteFeishuMessages = (chatId, offset = 0) => siteApi(
+  `/feishu/messages?${new URLSearchParams({ chat_id: chatId, limit: '50', offset: String(offset) })}`,
+)
+
+export const listSchedule = () => get('/schedule')
+export const confirmSchedule = (id) => post(`/schedule/${encodeURIComponent(id)}/confirm`)
+export const dismissSchedule = (id) => post(`/schedule/${encodeURIComponent(id)}/dismiss`)
+export const listAutomations = () => get('/automations')
+export const saveAutomation = (body, id = null) => id ? put(`/automations/${id}`, body) : post('/automations', body)
+export const toggleAutomation = (id) => post(`/automations/${id}/toggle`)
+export const runAutomation = (id) => post(`/automations/${id}/run`)
+export const automationHistory = (id) => get(`/automations/${id}/history`)
+export const removeAutomation = (id) => del(`/automations/${id}`)
+export const listGoals = () => get('/goals')
+export const saveGoal = (body, id = null) => id ? put(`/goals/${id}`, body) : post('/goals', body)
+export const removeGoal = (id) => del(`/goals/${id}`)
+export const searchKnowledge = (q = '') => get(`/knowledge?q=${encodeURIComponent(q)}`)
+export const knowledgeDocument = (id) => get(`/knowledge/${encodeURIComponent(id)}`)
+export const saveKnowledge = (body) => post('/knowledge', body)
+export const removeKnowledge = (id) => del(`/knowledge/${id}`)
+export const listAgentProfiles = () => get('/agents')
+export const saveAgentProfile = (body, id = null) => id ? put(`/agents/${id}`, body) : post('/agents', body)
+export const removeAgentProfile = (id) => del(`/agents/${id}`)
+export const runAgentProfile = (id, prompt) => post(`/agents/${id}/run`, { prompt })
+export const agentRuns = (id) => get(`/agents/${id}/runs`)
 export const serviceHealth = () => get('/health')
 export const listWorkspaces = () => get('/workspaces')
 export const chooseWorkspace = () => post('/workspaces/choose', { confirm: true })
@@ -58,7 +181,29 @@ export const grantWorkspace = (path, access = 'read') => post('/workspaces', { p
 export const setWorkspaceAccess = (id, access) => post(`/workspaces/${id}/access`, { access, confirm: true })
 export const removeWorkspace = (id) => post(`/workspaces/${id}/delete`)
 
+export async function listTodos(status = 'open', limit = 100, offset = 0) {
+  const res = await request(`/todos?status=${encodeURIComponent(status)}&limit=${limit}&offset=${offset}`)
+  const items = await res.json()
+  return {
+    items,
+    total: Number(res.headers.get('X-Total-Count') || 0),
+    openCount: Number(res.headers.get('X-Open-Count') || 0),
+    doneCount: Number(res.headers.get('X-Done-Count') || 0)
+  }
+}
+export const createTodo = (text, quadrant = '') => post('/todos', { text, quadrant })
+export const updateTodo = (id, changes) => api(`/todos/${id}`, { method: 'PATCH', headers: HEADERS, body: JSON.stringify(changes) })
+export const deleteTodo = (id) => api(`/todos/${id}`, { method: 'DELETE' })
+export const listWorkTasks = () => get('/work/tasks')
+export const workTaskDetail = (id) => get(`/work/tasks/${encodeURIComponent(id)}`)
+export const authorizeWorkTask = (id) => post(`/work/tasks/${encodeURIComponent(id)}/authorize`)
+export const reviewWorkTask = (id, decision, note = '') => post(`/work/tasks/${encodeURIComponent(id)}/review`, { decision, note })
+export const cancelWorkTask = (id) => post(`/work/tasks/${encodeURIComponent(id)}/cancel`)
+export const pendingApprovals = () => get('/approvals/pending')
+export const decideApproval = (id, decision) => post(`/approvals/${id}/decision`, { decision })
+
 export async function uploadChatFiles(sessionId, files) {
+  if (IS_DEMO) return demoUpload(sessionId, [...files])
   try {
     await serviceHealth()
   } catch {
@@ -146,8 +291,7 @@ export function fmtDate(ts) {
 export function senderDisplayName(message) {
   const sender = String(message?.sender || '').trim()
   if (!sender || sender === 'member' || /^(ou_|on_|cli_)/.test(sender)) {
-    if (message?.channel_key === 'feishu' && message?.sender_id) return '昵称未同步'
-    return message?.sender_id ? '群成员' : '未知发送人'
+    return message?.sender_id || '未知发送人'
   }
   return sender
 }

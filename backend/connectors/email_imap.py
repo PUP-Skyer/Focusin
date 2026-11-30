@@ -15,7 +15,8 @@ from html.parser import HTMLParser
 from urllib.parse import urlsplit
 
 BASE = os.path.dirname(os.path.abspath(__file__))
-ATTACHMENT_DIR = os.path.join(BASE, "data", "attachments")
+ATTACHMENT_DIR = os.environ.get("FOCUSIN_EMAIL_ATTACHMENTS") or os.path.join(
+    os.environ.get("FOCUSIN_DATA_DIR", os.path.join(BASE, "data")), "attachments")
 
 IMAP_PRESETS = {}  # host → default port
 

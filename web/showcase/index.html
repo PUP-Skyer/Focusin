@@ -1,0 +1,383 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#071715" />
+    <meta name="description" content="聚光 FocusIn：把分散的消息、日程、知识与工作流收进一个工作台，由小聚智能体协助整理与推进。下载 Windows 桌面版，或直接打开网页版。" />
+    <link rel="icon" type="image/jpeg" href="./assets/xiaoju.jpg" />
+    <link rel="preload" as="image" href="./assets/xiaoju.jpg" />
+    <title>聚光 FocusIn｜把分散的信息，聚成一束光</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <a class="skip-link" href="#main">跳到主要内容</a>
+
+    <svg class="icon-sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <symbol id="icon-download" viewBox="0 0 24 24"><path d="M12 3v12m0 0 4-4m-4 4-4-4M5 16v4h14v-4" /></symbol>
+      <symbol id="icon-arrow" viewBox="0 0 24 24"><path d="M5 12h14m-5-5 5 5-5 5" /></symbol>
+      <symbol id="icon-external" viewBox="0 0 24 24"><path d="M14 5h5v5m0-5-9 9M19 13v6H5V6h6" /></symbol>
+      <symbol id="icon-monitor" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="13" rx="2" /><path d="M8 21h8m-4-4v4" /></symbol>
+      <symbol id="icon-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18" /></symbol>
+      <symbol id="icon-spark" viewBox="0 0 24 24"><path d="m12 2 2.4 7.6L22 12l-7.6 2.4L12 22l-2.4-7.6L2 12l7.6-2.4L12 2Z" /></symbol>
+      <symbol id="icon-inbox" viewBox="0 0 24 24"><path d="M4 4h16v16H4zM4 14h5l2 3h2l2-3h5" /></symbol>
+      <symbol id="icon-bot" viewBox="0 0 24 24"><rect x="4" y="7" width="16" height="13" rx="4" /><path d="M12 3v4M8 12h.01M16 12h.01M9 16h6" /></symbol>
+      <symbol id="icon-workflow" viewBox="0 0 24 24"><rect x="3" y="3" width="6" height="6" rx="1" /><rect x="15" y="15" width="6" height="6" rx="1" /><path d="M9 6h5a4 4 0 0 1 4 4v5M15 18H9a4 4 0 0 1-4-4V6" /></symbol>
+      <symbol id="icon-calendar" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M7 3v4m10-4v4M3 10h18M8 14h3m2 0h3m-8 3h3" /></symbol>
+      <symbol id="icon-lock" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="11" rx="3" /><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3" /></symbol>
+      <symbol id="icon-check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6" /></symbol>
+      <symbol id="icon-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16" /></symbol>
+      <symbol id="icon-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18" /></symbol>
+      <symbol id="icon-folder" viewBox="0 0 24 24"><path d="M3 6h7l2 2h9v12H3z" /></symbol>
+      <symbol id="icon-zoom" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5" /><path d="m16 16 5 5M10.5 7.5v6m-3-3h6" /></symbol>
+    </svg>
+
+    <header class="site-header" data-header>
+      <div class="nav-shell">
+        <a class="brand" href="#top" aria-label="聚光 FocusIn 首页">
+          <img src="./assets/xiaoju.jpg" alt="" width="40" height="40" />
+          <span class="brand-type"><strong>聚光</strong><small>FocusIn</small></span>
+        </a>
+        <nav class="desktop-nav" aria-label="主导航">
+          <a href="#features">产品能力</a>
+          <a href="#evidence">执行证据</a>
+          <a href="#workspace">工作台</a>
+          <a href="#desktop">桌面端</a>
+          <a href="#guide">使用指南</a>
+        </nav>
+        <div class="nav-actions">
+          <a class="nav-web" href="https://focusin-demo-cchle9fsiu4.qoder.zone">
+            打开网页版 <svg class="icon"><use href="#icon-external" /></svg>
+          </a>
+          <button class="menu-toggle" type="button" aria-label="打开导航" aria-expanded="false" aria-controls="mobile-nav">
+            <svg class="icon menu-open"><use href="#icon-menu" /></svg>
+            <svg class="icon menu-close"><use href="#icon-close" /></svg>
+          </button>
+        </div>
+      </div>
+      <nav class="mobile-nav" id="mobile-nav" aria-label="移动端导航">
+        <a href="#features">产品能力</a>
+        <a href="#evidence">执行证据</a>
+        <a href="#workspace">工作台</a>
+        <a href="#desktop">桌面端</a>
+        <a href="#guide">使用指南</a>
+        <a href="https://focusin-demo-cchle9fsiu4.qoder.zone">打开网页版</a>
+      </nav>
+    </header>
+
+    <main id="main">
+      <section class="hero" id="top">
+        <div class="starfield" aria-hidden="true"><div class="stars"></div><div class="hero-glow"></div><div class="orbit orbit-one"></div><div class="orbit orbit-two"></div></div>
+        <div class="container hero-grid">
+          <div class="hero-copy">
+            <div class="hero-kicker"><span class="live-dot"></span> FOCUSIN.CN <span class="kicker-divider"></span> AI WORKSPACE</div>
+            <h1>把分散的信息，<br /><span>聚成一束光。</span></h1>
+            <p class="hero-lead">消息、日程、知识与工作流，不再散落各处。小聚帮你读懂重点、整理下一步，让注意力回到真正重要的事情。</p>
+            <div class="hero-actions">
+              <a class="btn btn-primary" href="https://desktop-08bep5g.uua2a.com/s/focusin-desktop-download/FocusIn-0.1.0-windows-x64.zip" download>
+                <svg class="icon"><use href="#icon-download" /></svg> 下载桌面端
+              </a>
+              <a class="btn btn-ghost" href="https://focusin-demo-cchle9fsiu4.qoder.zone">
+                打开网页版 <svg class="icon"><use href="#icon-external" /></svg>
+              </a>
+            </div>
+            <ul class="hero-proof" aria-label="产品特点">
+              <li><svg class="icon"><use href="#icon-check" /></svg> 本机独立数据</li>
+              <li><svg class="icon"><use href="#icon-check" /></svg> 用户自行授权</li>
+              <li><svg class="icon"><use href="#icon-check" /></svg> 外发仅生成草稿</li>
+            </ul>
+            <div class="competition-note"><svg class="icon"><use href="#icon-spark" /></svg> 2026 Qoder 高校创造力大赛参赛作品</div>
+          </div>
+
+          <div class="hero-visual" aria-label="聚光桌面端界面预览">
+            <figure class="product-frame">
+              <div class="frame-bar">
+                <span class="window-dots"><i></i><i></i><i></i></span>
+                <span class="frame-title">聚光 FocusIn · 桌面端</span>
+                <span class="frame-os">Windows</span>
+              </div>
+              <img src="./assets/desktop-overview.webp" alt="聚光 FocusIn 桌面端纵览页截图" width="1440" height="900" fetchpriority="high" decoding="async" />
+            </figure>
+            <div class="signal-card float-card">
+              <div class="signal-head"><span class="mini-avatar"><img src="./assets/xiaoju.jpg" alt="" width="28" height="28" /></span><span>小聚正在整理</span><span class="signal-status">示例</span></div>
+              <div class="signal-row"><i class="channel-dot feishu"></i><span>飞书 · 项目群</span><b>日程</b></div>
+              <div class="signal-row"><i class="channel-dot email"></i><span>QQ 邮箱 · 工作邮件</span><b>重要</b></div>
+              <div class="signal-row"><i class="channel-dot wechat"></i><span>微信 · 班级群</span><b>通知</b></div>
+            </div>
+            <div class="focus-card float-card">
+              <span class="focus-label">TODAY'S FOCUS</span>
+              <strong>今日聚光</strong>
+              <p>待办 · 日程 · 通知 · 重要</p>
+              <div class="focus-line"><span></span></div>
+              <small>界面示例数据</small>
+            </div>
+          </div>
+        </div>
+        <a class="scroll-cue" href="#downloads"><span>向下探索</span><i></i></a>
+      </section>
+
+      <section class="release-radar" id="downloads">
+        <div class="container">
+          <div class="section-heading reveal">
+            <div><span class="eyebrow">AVAILABLE NOW</span><h2>现在，选一种方式开始。</h2></div>
+            <p>桌面版把聚光留在身边，网页版让你打开链接就能体验。网页版为当前完整体验；桌面版 v0.1.0 为早期版本，功能更新以网页版为准。</p>
+          </div>
+          <div class="release-grid">
+            <article class="release-card reveal">
+              <div class="release-cover desktop-cover">
+                <div class="cover-grid"></div>
+                <span class="cover-tag">DESKTOP</span>
+                <div class="desktop-mark"><svg class="icon"><use href="#icon-monitor" /></svg></div>
+                <span class="cover-version">v0.1.0</span>
+                <img class="cover-mascot" src="./assets/xiaoju.jpg" alt="" width="112" height="112" />
+              </div>
+              <div class="release-body">
+                <div class="release-meta"><span class="status-pill"><i></i> 可下载</span><span>Windows 10 / 11 x64</span></div>
+                <h3>Windows 桌面版</h3>
+                <p>下载 ZIP 压缩包，解压后双击 EXE 即可运行。消息、日程、模型与渠道配置保存在本机，不写入程序目录。</p>
+                <p class="release-version-note">v0.1.0 为早期版本；完整体验请使用网页版。</p>
+                <div class="release-bottom"><span>18.5 MB · 需要 WebView2</span><a class="text-link" href="https://desktop-08bep5g.uua2a.com/s/focusin-desktop-download/FocusIn-0.1.0-windows-x64.zip" download>下载 ZIP <svg class="icon"><use href="#icon-download" /></svg></a></div>
+              </div>
+            </article>
+
+            <article class="release-card reveal">
+              <div class="release-cover web-cover">
+                <div class="cover-grid"></div>
+                <span class="cover-tag">WEB</span>
+                <div class="web-window"><div><i></i><i></i><i></i></div><span>focusin-demo…qoder.zone</span><section><img src="./assets/xiaoju.jpg" alt="" width="54" height="54" /><b>晚上好，<br />今天有几件事需要你。</b><i></i><i></i></section></div>
+                <span class="cover-version">PUBLIC DEMO</span>
+              </div>
+              <div class="release-body">
+                <div class="release-meta"><span class="status-pill web"><i></i> 公开访问</span><span>浏览器直达</span></div>
+                <h3>聚光网页版</h3>
+                <p>无需安装，先浏览明确标注的示例会话；登录后可填写自己的飞书应用、手动选择群聊并同步。</p>
+                <div class="release-bottom"><span>桌面、手机、平板均可访问</span><a class="text-link" href="https://focusin-demo-cchle9fsiu4.qoder.zone">打开网页版 <svg class="icon"><use href="#icon-external" /></svg></a></div>
+              </div>
+            </article>
+          </div>
+          <p class="release-footnote reveal"><svg class="icon"><use href="#icon-lock" /></svg> 不收集开发者共享的飞书应用密钥。每位用户在自己的账号下填写并加密保存应用凭据。</p>
+        </div>
+      </section>
+
+      <section class="demo-section" id="demo" aria-labelledby="demo-title">
+        <div class="container demo-layout">
+          <div class="demo-copy reveal">
+            <span class="eyebrow">FULL PRODUCT WALKTHROUGH</span>
+            <h2 id="demo-title">5 分钟，<br />完整看聚光怎么用。</h2>
+            <p>从今日重点、消息详情到新对话与工作台，完整展示聚光如何把散落的信息整理成可执行的下一步。</p>
+            <div class="demo-checks">
+              <span><svg class="icon"><use href="#icon-check" /></svg> 今日重点</span>
+              <span><svg class="icon"><use href="#icon-check" /></svg> 消息详情</span>
+              <span><svg class="icon"><use href="#icon-check" /></svg> 新对话</span>
+              <span><svg class="icon"><use href="#icon-check" /></svg> 工作台</span>
+            </div>
+            <a class="text-link dark-link" href="https://v.douyin.com/KyaLns6fCRc/" target="_blank" rel="noopener noreferrer">去抖音观看完整作品 <svg class="icon"><use href="#icon-external" /></svg></a>
+          </div>
+          <div class="demo-player reveal">
+            <video controls playsinline preload="metadata" poster="./assets/focusin-douyin-poster.jpg" aria-label="聚光 FocusIn 五分钟完整产品演示">
+              <source src="./assets/focusin-douyin-web.mp4" type="video/mp4" />
+              你的浏览器不支持视频播放，请<a href="./assets/focusin-douyin-web.mp4">下载演示视频</a>。
+            </video>
+            <p><span>完整产品演示 · 5 分钟</span><a href="https://v.douyin.com/KyaLns6fCRc/" target="_blank" rel="noopener noreferrer">抖音观看 ↗</a><a href="./assets/focusin-douyin-web.mp4" download>下载 MP4</a></p>
+          </div>
+        </div>
+      </section>
+
+      <section class="features section-light" id="features">
+        <div class="container feature-layout">
+          <div class="feature-intro reveal">
+            <span class="eyebrow">CORE CAPABILITIES</span>
+            <h2>不是更多信息，<br />而是更少打扰。</h2>
+            <p>聚光把「收集」放在后面，把「判断什么值得看」放在前面。你只需要处理重点，剩下的交给小聚。</p>
+            <a class="text-link dark-link" href="https://focusin-demo-cchle9fsiu4.qoder.zone">在网页版体验 <svg class="icon"><use href="#icon-arrow" /></svg></a>
+          </div>
+          <div class="feature-list">
+            <article class="feature-row reveal"><span class="feature-number">01</span><div class="feature-icon"><svg class="icon"><use href="#icon-inbox" /></svg></div><div class="feature-copy"><h3>多渠道消息，按平台归类</h3><p>把授权后的飞书、邮箱等消息收进同一条消息流，也可以为微信、QQ、钉钉等更多渠道预留位置。实际连接能力以对应渠道授权与版本为准。</p><div class="tag-list"><span>飞书</span><span>QQ 邮箱</span><span>更多渠道</span></div></div></article>
+            <article class="feature-row reveal"><span class="feature-number">02</span><div class="feature-icon"><svg class="icon"><use href="#icon-spark" /></svg></div><div class="feature-copy"><h3>小聚智能分诊，先看重点</h3><p>待办、日程、通知、重要与闲聊自动归类；关键词、@我和重要消息更容易被看见，闲聊可以折叠，不再刷屏。</p><div class="tag-list"><span>五类分诊</span><span>关键词</span><span>折叠闲聊</span></div></div></article>
+            <article class="feature-row reveal"><span class="feature-number">03</span><div class="feature-icon"><svg class="icon"><use href="#icon-bot" /></svg></div><div class="feature-copy"><h3>新对话 Agent，把上下文用起来</h3><p>选择模型与思考强度，结合消息、日程、知识库和本地工作区回答问题、整理材料、调用工具，关键动作仍由你确认。</p><div class="tag-list"><span>多模型</span><span>思考强度</span><span>工具调用</span></div></div></article>
+            <article class="feature-row reveal"><span class="feature-number">04</span><div class="feature-icon"><svg class="icon"><use href="#icon-workflow" /></svg></div><div class="feature-copy"><h3>工作台，把重复工作交给流程</h3><p>可视化搭建工作流，调用数字员工、Skills 与插件，把消息处理、资料整理和任务推进串成可编辑的自动化。</p><div class="tag-list"><span>工作流</span><span>数字员工</span><span>Skills</span></div></div></article>
+            <article class="feature-row reveal"><span class="feature-number">05</span><div class="feature-icon"><svg class="icon"><use href="#icon-calendar" /></svg></div><div class="feature-copy"><h3>日程与知识，不再来回切换</h3><p>同一天日程集中展示，点击查看详情；对话可以引用知识库和本地目录，让消息、计划与资料彼此连接。</p><div class="tag-list"><span>日历</span><span>知识库</span><span>本地工作区</span></div></div></article>
+            <article class="feature-row reveal"><span class="feature-number">06</span><div class="feature-icon"><svg class="icon"><use href="#icon-lock" /></svg></div><div class="feature-copy"><h3>权限边界，始终由你掌握</h3><p>群聊必须手动勾选，未选择的群聊不请求、不拉取、不存储；本地工作区默认只读，写入需要逐次授权，外发消息只生成草稿。</p><div class="tag-list"><span>手动选择</span><span>默认只读</span><span>逐次授权</span></div></div></article>
+          </div>
+        </div>
+      </section>
+
+      <section class="screens-section section-light" id="screens" aria-labelledby="screens-title">
+        <div class="container">
+          <div class="section-heading reveal">
+            <div><span class="eyebrow">PRODUCT IN FOCUS</span><h2 id="screens-title">功能截图，直接看重点。</h2></div>
+            <p>以下裁切来自桌面版示例界面。点击截图可查看大图；示例数据不代表真实账号。</p>
+          </div>
+          <div class="screenshot-stories">
+            <article class="screenshot-story reveal">
+              <div class="screenshot-copy">
+                <span class="screenshot-index">01 / OVERVIEW</span>
+                <h3>先看今天，<br />再决定做什么。</h3>
+                <p>今日聚光把会话、消息和自动分诊结果收进一个横幅，减少在多个页面之间寻找重点。</p>
+                <div class="screenshot-points">
+                  <span><svg class="icon"><use href="#icon-check" /></svg> 今日事项概览</span>
+                  <span><svg class="icon"><use href="#icon-check" /></svg> 五类自动分诊</span>
+                  <span><svg class="icon"><use href="#icon-check" /></svg> 一步进入消息流</span>
+                </div>
+              </div>
+              <button class="screenshot-shot" type="button" data-lightbox data-lightbox-title="今日聚光 · 界面示例" data-lightbox-src="./assets/overview-focus.webp" data-lightbox-alt="聚光桌面版今日聚光区域截图，展示会话、消息统计与自动分诊结果" aria-label="放大查看今日聚光功能截图">
+                <img src="./assets/overview-focus.webp" alt="聚光桌面版今日聚光区域截图，展示会话、消息统计与自动分诊结果" width="1212" height="450" loading="lazy" decoding="async" />
+                <span class="screenshot-zoom"><svg class="icon"><use href="#icon-zoom" /></svg> 查看大图</span>
+              </button>
+            </article>
+
+            <article class="screenshot-story reverse reveal">
+              <div class="screenshot-copy">
+                <span class="screenshot-index">02 / MESSAGES</span>
+                <h3>重点消息，<br />保留原文依据。</h3>
+                <p>日程、待办、@我和时间信息以胶囊突出，既看得清重点，也能回到原文继续处理。</p>
+                <div class="screenshot-points">
+                  <span><svg class="icon"><use href="#icon-check" /></svg> 日程与待办标签</span>
+                  <span><svg class="icon"><use href="#icon-check" /></svg> 时间与 @我高亮</span>
+                  <span><svg class="icon"><use href="#icon-check" /></svg> 原平台快捷跳转</span>
+                </div>
+              </div>
+              <button class="screenshot-shot" type="button" data-lightbox data-lightbox-title="重点消息 · 界面示例" data-lightbox-src="./assets/message-triage.webp" data-lightbox-alt="聚光桌面版继续查看区域截图，展示日程与待办消息卡片" aria-label="放大查看消息分诊功能截图">
+                <img src="./assets/message-triage.webp" alt="聚光桌面版继续查看区域截图，展示日程与待办消息卡片" width="1212" height="487" loading="lazy" decoding="async" />
+                <span class="screenshot-zoom"><svg class="icon"><use href="#icon-zoom" /></svg> 查看大图</span>
+              </button>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <section class="evidence-section section-light" id="evidence" aria-labelledby="evidence-title">
+        <div class="container">
+          <div class="section-heading reveal">
+            <div><span class="eyebrow">REAL TASK EVIDENCE</span><h2 id="evidence-title">从连接到执行，结果看得见。</h2></div>
+            <p>公开演示使用示例数据；下方后两张为作者本机工作台的真实任务截图，用来展示日程汇总、依据回溯与写入拦截的实际结果。</p>
+          </div>
+          <div class="execution-path reveal" aria-label="真实任务执行路径">
+            <div class="execution-step"><b>01 / CONNECT</b><span>手动选择授权渠道</span></div>
+            <div class="execution-step"><b>02 / READ</b><span>小聚读取已订阅上下文</span></div>
+            <div class="execution-step"><b>03 / ORGANIZE</b><span>整理重点、日程与依据</span></div>
+            <div class="execution-step"><b>04 / CONFIRM</b><span>写入或外发前再次确认</span></div>
+          </div>
+          <div class="evidence-grid">
+            <article class="evidence-card reveal">
+              <button class="screenshot-shot" type="button" data-lightbox data-lightbox-title="公开演示 · 每日简报完成" data-lightbox-src="./assets/chat-workflow-result.png" data-lightbox-alt="公开演示中新对话调用每日简报并返回今日重点完成结果" aria-label="放大查看每日简报执行结果">
+                <img src="./assets/chat-workflow-result.png" alt="公开演示中新对话调用每日简报并返回今日重点完成结果" width="2088" height="1158" loading="lazy" decoding="async" />
+                <span class="screenshot-zoom"><svg class="icon"><use href="#icon-zoom" /></svg> 查看大图</span>
+              </button>
+              <div class="evidence-copy">
+                <span class="evidence-tag">公开演示 · 示例数据</span>
+                <h3>每日简报，完整跑通</h3>
+                <p>无需真实账号即可体验：小聚调用「每日简报」整理今日重点，并返回完成状态。</p>
+              </div>
+            </article>
+
+            <article class="evidence-card reveal">
+              <button class="screenshot-shot" type="button" data-lightbox data-lightbox-title="本地真实任务 · 日程整理与写入拦截" data-lightbox-src="./assets/chat-local-schedule.png" data-lightbox-alt="聚光本机真实任务截图，小聚汇总 18 项日程，创建请求未通过授权时返回这次没有创建日程" aria-label="放大查看本地日程整理与写入拦截结果">
+                <img src="./assets/chat-local-schedule.png" alt="聚光本机真实任务截图，小聚汇总 18 项日程，创建请求未通过授权时返回这次没有创建日程" width="2088" height="1974" loading="lazy" decoding="async" />
+                <span class="screenshot-zoom"><svg class="icon"><use href="#icon-zoom" /></svg> 查看大图</span>
+              </button>
+              <div class="evidence-copy">
+                <span class="evidence-tag">本地真实任务 · 本机截图</span>
+                <h3>整理日程，也守住权限</h3>
+                <p>小聚基于本机已订阅上下文汇总 18 项日程，逐条给出时间与原文依据；后续「创建日程」未通过授权或内容校验时，明确返回“这次没有创建日程”，不会静默写入。</p>
+              </div>
+            </article>
+
+            <article class="evidence-card reveal">
+              <button class="screenshot-shot" type="button" data-lightbox data-lightbox-title="本地真实任务 · 重要日程与依据" data-lightbox-src="./assets/chat-local-priority.png" data-lightbox-alt="聚光本机真实重要事项查询截图，按日期返回待确认日程并标注原文依据" aria-label="放大查看本地重要日程查询结果">
+                <img src="./assets/chat-local-priority.png" alt="聚光本机真实重要事项查询截图，按日期返回待确认日程并标注原文依据" width="2088" height="1158" loading="lazy" decoding="async" />
+                <span class="screenshot-zoom"><svg class="icon"><use href="#icon-zoom" /></svg> 查看大图</span>
+              </button>
+              <div class="evidence-copy">
+                <span class="evidence-tag">本地真实任务 · 本机截图</span>
+                <h3>重要事项，附来源线索</h3>
+                <p>问一句“今天有什么重要事情”，小聚按日期返回待确认的日程，每条都标注原文依据，可跳转日历页核对；确认之前不会写入任何日程。</p>
+              </div>
+            </article>
+          </div>
+          <p class="evidence-note reveal"><svg class="icon"><use href="#icon-lock" /></svg> 公开页面仅展示示例数据与作者本人的本机任务截图；截图中的昵称、群名与链接只用于说明结果结构。</p>
+        </div>
+      </section>
+
+      <section class="workspace-section" id="workspace">
+        <div class="container">
+          <div class="workspace-heading reveal"><span class="eyebrow">ONE WORKSPACE</span><h2>从看到消息，<br />到推进事情。</h2><p>一个界面承接信息、对话与自动化。以下为产品界面示例。</p></div>
+          <div class="workspace-tabs reveal" role="tablist" aria-label="工作台预览">
+            <button class="workspace-tab is-active" type="button" role="tab" id="tab-messages" aria-selected="true" aria-controls="panel-messages" data-tab="messages"><svg class="icon"><use href="#icon-inbox" /></svg> 消息流</button>
+            <button class="workspace-tab" type="button" role="tab" id="tab-agent" aria-selected="false" aria-controls="panel-agent" data-tab="agent" tabindex="-1"><svg class="icon"><use href="#icon-bot" /></svg> 新对话</button>
+            <button class="workspace-tab" type="button" role="tab" id="tab-workflow" aria-selected="false" aria-controls="panel-workflow" data-tab="workflow" tabindex="-1"><svg class="icon"><use href="#icon-workflow" /></svg> 工作流</button>
+          </div>
+
+          <div class="workspace-stage reveal" role="tabpanel" id="panel-messages" aria-labelledby="tab-messages" data-panel="messages">
+            <aside class="mock-sidebar"><div class="mock-brand"><img src="./assets/xiaoju.jpg" alt="" width="30" height="30" /><strong>聚光</strong></div><span class="mock-nav active">纵览</span><span class="mock-nav">消息流</span><span class="mock-nav">日历</span><span class="mock-nav">新对话</span><span class="mock-nav">事项与任务</span><span class="mock-nav">工作台</span><div class="mock-user"><i></i><span>示例用户</span></div></aside>
+            <div class="mock-content">
+              <div class="mock-topbar"><span>消息流</span><span class="mock-chip">示例会话</span></div>
+              <div class="message-layout"><div class="conversation-list"><div class="conversation active"><i class="channel-dot feishu"></i><span>项目协作群<small>明天下午同步方案</small></span><b>日程</b></div><div class="conversation"><i class="channel-dot email"></i><span>工作邮箱<small>请查收本周资料</small></span><b>重要</b></div><div class="conversation"><i class="channel-dot wechat"></i><span>班级通知<small>本周活动安排</small></span><b>通知</b></div><div class="conversation"><i class="channel-dot qq"></i><span>创意小组<small>新一轮讨论开始</small></span><b>待办</b></div></div><div class="message-detail"><div class="detail-source"><i class="channel-dot feishu"></i><span>飞书 · 项目协作群</span><time>今天 14:30</time></div><h3>明天下午同步新版方案</h3><p>请大家在会前更新负责部分，重点确认页面结构、交互细节和最终交付时间。</p><div class="highlight-pill">@所有人</div><div class="highlight-pill">明天下午</div><div class="message-actions"><span>聚光内查看</span><span>原平台 ↗</span></div></div></div>
+            </div>
+          </div>
+
+          <div class="workspace-stage agent-stage reveal" role="tabpanel" id="panel-agent" aria-labelledby="tab-agent" data-panel="agent" hidden>
+            <aside class="mock-sidebar"><div class="mock-brand"><img src="./assets/xiaoju.jpg" alt="" width="30" height="30" /><strong>新对话</strong></div><span class="mock-nav active">＋ 新对话</span><span class="mock-nav">今天</span><span class="mock-nav small">整理本周项目进度</span><span class="mock-nav small">生成日程草稿</span><span class="mock-nav small">检索工作区资料</span><div class="mock-user"><i></i><span>示例用户</span></div></aside>
+            <div class="mock-content agent-content"><div class="mock-topbar"><span>整理本周项目进度</span><span class="model-chip">模型 · 思考强度</span></div><div class="chat-stream"><div class="chat-bubble user">帮我整理本周项目进度，并把需要我跟进的事情列出来。</div><div class="assistant-row"><img src="./assets/xiaoju.jpg" alt="" width="34" height="34" /><div><strong>小聚</strong><p>我会先检索你手动勾选的群聊，再整理出待办、日程和需要确认的事项。</p><div class="tool-chips"><span><svg class="icon"><use href="#icon-inbox" /></svg> 检索消息</span><span><svg class="icon"><use href="#icon-calendar" /></svg> 查看日程</span><span><svg class="icon"><use href="#icon-folder" /></svg> 读取工作区</span></div><div class="assistant-result"><b>本周跟进</b><ol><li>确认新版方案与交付时间</li><li>补充活动安排与参会人</li><li>整理资料后生成外发草稿</li></ol><small>以上为界面示例，不是真实账号数据。</small></div></div></div></div><div class="mock-composer"><span>给小聚发送消息…</span><b>＋</b><i>发送</i></div></div>
+          </div>
+
+          <div class="workspace-stage workflow-stage reveal" role="tabpanel" id="panel-workflow" aria-labelledby="tab-workflow" data-panel="workflow" hidden>
+            <aside class="mock-sidebar"><div class="mock-brand"><img src="./assets/xiaoju.jpg" alt="" width="30" height="30" /><strong>工作流</strong></div><span class="mock-nav active">流程搭建</span><span class="mock-nav">节点库</span><span class="mock-nav">数字员工</span><span class="mock-nav">Skills</span><span class="mock-nav">运行记录</span><div class="mock-user"><i></i><span>示例用户</span></div></aside>
+            <div class="mock-content"><div class="mock-topbar"><span>重要消息整理流程</span><span class="mock-chip">草稿</span></div><div class="workflow-canvas"><svg class="workflow-lines" viewBox="0 0 900 420" preserveAspectRatio="none" aria-hidden="true"><path d="M170 210H330M510 210H670" /></svg><div class="workflow-node node-trigger"><span class="node-type">触发器</span><svg class="icon"><use href="#icon-inbox" /></svg><strong>收到新消息</strong><small>仅已勾选群聊</small></div><div class="workflow-node node-filter"><span class="node-type">条件</span><svg class="icon"><use href="#icon-spark" /></svg><strong>包含关键词</strong><small>或 @我 / 日程</small></div><div class="workflow-node node-agent"><span class="node-type">智能体</span><svg class="icon"><use href="#icon-bot" /></svg><strong>小聚整理重点</strong><small>输出摘要与待办</small></div><div class="workflow-node node-output"><span class="node-type">输出</span><svg class="icon"><use href="#icon-calendar" /></svg><strong>进入待确认</strong><small>由你确认后执行</small></div></div></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="desktop-section section-light" id="desktop">
+        <div class="container desktop-layout">
+          <div class="desktop-visual reveal"><div class="desktop-glow"></div><figure class="product-frame desktop-frame"><div class="frame-bar"><span class="window-dots"><i></i><i></i><i></i></span><span class="frame-title">聚光 FocusIn</span><span class="frame-os">v0.1.0</span></div><img src="./assets/desktop-overview.webp" alt="Windows 桌面版聚光 FocusIn 纵览界面" width="1440" height="900" loading="lazy" decoding="async" /></figure><div class="desktop-badge"><svg class="icon"><use href="#icon-check" /></svg><span>免安装单文件<small>Windows 10 / 11 x64</small></span></div></div>
+          <div class="desktop-copy reveal"><span class="eyebrow">FOCUSIN DESKTOP</span><h2>常驻桌面，<br />聚光随时在线。</h2><p>不想在浏览器标签页之间来回切换？把聚光放在桌面，消息、日程、新对话和工作台都在一个窗口里。</p><p class="desktop-version-note">当前安装包为 v0.1.0 早期版本；网页版包含更新的渠道凭据与工作台能力，完整体验请优先使用网页版。</p><ul class="check-list"><li><svg class="icon"><use href="#icon-check" /></svg><span><strong>解压即用</strong>无需安装 Python 或 Node.js</span></li><li><svg class="icon"><use href="#icon-check" /></svg><span><strong>本机独立数据</strong>保存在 <code>%LOCALAPPDATA%\FocusIn</code></span></li><li><svg class="icon"><use href="#icon-check" /></svg><span><strong>权限可控</strong>外发只起草，工作区写入逐次确认</span></li></ul><div class="desktop-actions"><a class="btn btn-primary" href="https://desktop-08bep5g.uua2a.com/s/focusin-desktop-download/FocusIn-0.1.0-windows-x64.zip" download><svg class="icon"><use href="#icon-download" /></svg> 下载 Windows ZIP</a><a class="text-link dark-link" href="https://github.com/PUP-Skyer/Focusin/releases/tag/v0.1.0-desktop">发布说明与 SHA256 <svg class="icon"><use href="#icon-external" /></svg></a></div></div>
+        </div>
+      </section>
+
+      <section class="privacy-section" id="privacy">
+        <div class="container">
+          <div class="privacy-heading reveal"><span class="eyebrow">YOUR DATA, YOUR RULES</span><h2>你的账号，只属于你。</h2><p>连接不是把控制权交出去，而是让你决定哪些信息可以进入聚光。</p></div>
+          <div class="privacy-grid">
+            <article class="privacy-card reveal"><span class="privacy-icon"><svg class="icon"><use href="#icon-lock" /></svg></span><h3>自己填写应用凭据</h3><p>网页版不依赖开发者共享的飞书应用。App ID 与 App Secret 由你填写、加密保存，页面不会回显明文。</p></article>
+            <article class="privacy-card reveal"><span class="privacy-icon"><svg class="icon"><use href="#icon-check" /></svg></span><h3>群聊手动勾选</h3><p>只有你明确选择的群聊才会请求和同步；未勾选的群聊不请求、不拉取、不存储。</p></article>
+            <article class="privacy-card reveal"><span class="privacy-icon"><svg class="icon"><use href="#icon-folder" /></svg></span><h3>工作区默认只读</h3><p>可以访问你选择的本地目录来检索资料；需要写入时，聚光会再次征求你的确认。</p></article>
+            <article class="privacy-card reveal"><span class="privacy-icon"><svg class="icon"><use href="#icon-arrow" /></svg></span><h3>外发只生成草稿</h3><p>邮件和消息先整理成草稿。真正发送前，内容与目标仍由你检查和确认。</p></article>
+          </div>
+        </div>
+      </section>
+
+      <section class="guide-section section-light" id="guide">
+        <div class="container">
+          <div class="section-heading reveal"><div><span class="eyebrow">GET STARTED</span><h2>三步，开始今日聚光。</h2></div><p>先选版本，再连接你自己的账号。第一次使用也可以只看示例，不授权任何真实渠道。</p></div>
+          <div class="steps-grid">
+            <article class="step-card reveal"><span class="step-index">01</span><h3>选择你的版本</h3><p>Windows 用户下载桌面端；想先快速体验，直接打开网页版。</p><div class="step-links"><a href="https://desktop-08bep5g.uua2a.com/s/focusin-desktop-download/FocusIn-0.1.0-windows-x64.zip" download>桌面端 <svg class="icon"><use href="#icon-download" /></svg></a><a href="https://focusin-demo-cchle9fsiu4.qoder.zone">网页版 <svg class="icon"><use href="#icon-external" /></svg></a></div></article>
+            <article class="step-card reveal"><span class="step-index">02</span><h3>连接你自己的账号</h3><p>网页版登录后填写自己的飞书应用，按页面提示配置回调地址、权限并授权。</p><a class="text-link dark-link" href="https://focusin-demo-cchle9fsiu4.qoder.zone/?tab=connectors">前往渠道接入 <svg class="icon"><use href="#icon-arrow" /></svg></a></article>
+            <article class="step-card reveal"><span class="step-index">03</span><h3>只聚光你在意的</h3><p>手动选择群聊，设置关键词，让小聚整理消息、日程与下一步行动。</p><a class="text-link dark-link" href="#workspace">查看工作台 <svg class="icon"><use href="#icon-arrow" /></svg></a></article>
+          </div>
+        </div>
+      </section>
+
+      <section class="final-cta">
+        <div class="final-orbit" aria-hidden="true"></div>
+        <div class="container final-cta-inner reveal"><img src="./assets/xiaoju.jpg" alt="小聚" width="96" height="96" /><span class="eyebrow">READY WHEN YOU ARE</span><h2>让重要的信息，<br />主动来到你面前。</h2><p>现在打开聚光，把注意力留给真正值得做的事。</p><div class="hero-actions"><a class="btn btn-primary" href="https://desktop-08bep5g.uua2a.com/s/focusin-desktop-download/FocusIn-0.1.0-windows-x64.zip" download><svg class="icon"><use href="#icon-download" /></svg> 下载桌面端</a><a class="btn btn-ghost" href="https://focusin-demo-cchle9fsiu4.qoder.zone">打开网页版 <svg class="icon"><use href="#icon-external" /></svg></a></div></div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="container footer-top"><a class="brand" href="#top"><img src="./assets/xiaoju.jpg" alt="" width="44" height="44" /><span class="brand-type"><strong>聚光</strong><small>FocusIn</small></span></a><p>聚合消息，聚焦要事。<br /><span>不是让你看更多消息，而是让你少看消息。</span></p><div class="footer-links"><a href="https://github.com/PUP-Skyer/Focusin">GitHub</a><a href="https://focusin-demo-cchle9fsiu4.qoder.zone">网页版</a><a href="https://github.com/PUP-Skyer/Focusin/releases/tag/v0.1.0-desktop">桌面版</a></div></div><div class="container footer-bottom"><span>© <span data-year>2026</span> 聚光 FocusIn</span><span>用 Qoder 开发与部署 · 2026 Qoder 高校创造力大赛</span></div>
+    </footer>
+
+    <dialog class="lightbox" id="screenshot-lightbox" aria-labelledby="lightbox-title">
+      <div class="lightbox-bar">
+        <div><span class="eyebrow">FOCUSIN SCREEN</span><h2 id="lightbox-title">功能截图</h2></div>
+        <button class="lightbox-close" type="button" aria-label="关闭功能截图"><svg class="icon"><use href="#icon-close" /></svg></button>
+      </div>
+      <div class="lightbox-image-wrap"><img id="lightbox-image" alt="" /></div>
+      <p class="lightbox-note">公开演示为示例数据 · 本地任务截图为作者本机界面 · 按 Esc 或点击关闭按钮返回</p>
+    </dialog>
+
+    <div class="mobile-cta" aria-label="快速开始"><a href="https://desktop-08bep5g.uua2a.com/s/focusin-desktop-download/FocusIn-0.1.0-windows-x64.zip" download><svg class="icon"><use href="#icon-download" /></svg> 桌面端</a><a href="https://focusin-demo-cchle9fsiu4.qoder.zone"><svg class="icon"><use href="#icon-globe" /></svg> 网页版</a></div>
+    <script src="./main.js"></script>
+  </body>
+</html>

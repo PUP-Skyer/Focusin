@@ -69,12 +69,70 @@ async function saveAlias() {
 const article = computed(() => {
   const text = String(props.body || '').replace(/\r\n?/g, '\n').trim()
   const lines = text ? text.split('\n') : []
-  const first = lines[0]?.trim() || ''
-  if (props.subject) return { title: props.subject, content: text }
-  if (lines.length > 1) return { title: first, content: lines.slice(1).join('\n').trim() }
-  if (first.length > 76) return { title: `${first.slice(0, 76)}…`, content: first }
-  return { title: first || '无标题消息', content: '' }
+  const first = (lines[0]?.trim() || '').replace(/^img\s+(?=\S)/, '')
+  let title = first || '无标题消息'
+  let content = text.replace(/^img\s+(?=\S)/, '')
+
+  if (props.subject) {
+    title = props.subject
+  } else if (lines.length > 1) {
+    content = lines.slice(1).join('\n').trim().replace(/^img\s+(?=\S)/, '')
+  } else {
+    const metadataBoundary = first.search(/\s(?:更新日期|活动时间|发布日期|时间)[:：]/)
+    if (metadataBoundary >= 6 && metadataBoundary <= 80) {
+      title = first.slice(0, metadataBoundary).trim()
+      content = first.slice(metadataBoundary).trim()
+    } else {
+      const sentence = first.match(/^(.{1,76}?[。！？!?；;])/)
+      if (sentence) {
+        title = sentence[1].trim()
+        content = first.slice(sentence[0].length).trim()
+        const second = content.match(/^(.{1,32}?[。！？!?；;])/)
+        if (second && `${title}${second[1]}`.length <= 76) {
+          title += second[1]
+          content = content.slice(second[0].length).trim()
+        }
+      } else if (first.length > 76) {
+        title = `${first.slice(0, 76)}…`
+        content = first.slice(76).trim()
+      } else {
+        content = ''
+      }
+    }
+  }
+
+  const firstContentLine = content.split('\n')[0]?.trim()
+  if (firstContentLine && firstContentLine === title.trim()) {
+    content = content.split('\n').slice(1).join('\n').trim()
+  }
+
+  return { title, content }
 })
+
+function prepareContent(text) {
+  return String(text || '')
+    .replace(/\s+([一二三四五六七八九十]+、)/g, '\n\n$1')
+    .replace(/(^|\s)-\s+(?=\S)/g, '\n- ')
+    .replace(/\s+([🎁🚀📅🔗📌💡✅]\s*(?:[一二三四五六七八九十]+、|\d+[.、]))/g, '\n\n$1')
+    .replace(/\s+(https?:\/\/[^\s]+)\s+/g, '\n\n$1\n\n')
+    .replace(/\s+([。！？；：，、])/g, '$1')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
+}
+
+function inlineParts(text) {
+  const value = String(text || '')
+  const parts = []
+  const regex = /https?:\/\/[^\s<，。；！？、）)]+/g
+  let cursor = 0
+  for (const match of value.matchAll(regex)) {
+    if (match.index > cursor) parts.push({ type: 'text', text: value.slice(cursor, match.index) })
+    parts.push({ type: 'link', text: match[0], href: match[0] })
+    cursor = match.index + match[0].length
+  }
+  if (cursor < value.length) parts.push({ type: 'text', text: value.slice(cursor) })
+  return parts.length ? parts : [{ type: 'text', text: value }]
+}
 
 function parseBlocks(text) {
   const lines = String(text || '').replace(/\r\n?/g, '\n').split('\n')
@@ -84,7 +142,19 @@ function parseBlocks(text) {
 
   const flushParagraph = () => {
     const value = paragraph.join('\n').trim()
-    if (value) blocks.push({ type: 'paragraph', text: value })
+    if (value) {
+      const sentences = value.match(/[^。！？!?]+[。！？!?]?/g) || [value]
+      let chunk = ''
+      for (const sentence of sentences) {
+        if (chunk && `${chunk}${sentence}`.length > 120) {
+          blocks.push({ type: 'paragraph', text: chunk.trim() })
+          chunk = sentence.trim()
+        } else {
+          chunk += sentence.trim()
+        }
+      }
+      if (chunk.trim()) blocks.push({ type: 'paragraph', text: chunk.trim() })
+    }
     paragraph = []
   }
   const flushList = () => {
@@ -101,6 +171,13 @@ function parseBlocks(text) {
     if (markdownHeading) {
       flush()
       blocks.push({ type: 'heading', level: markdownHeading[1].length, text: markdownHeading[2] })
+      continue
+    }
+
+    const emojiHeading = line.match(/^[🎁🚀📅🔗📌💡✅]\s*(?:[一二三四五六七八九十]+、|\d+[.、])\s*.{1,52}$/)
+    if (emojiHeading && !/[。；！？]$/.test(line)) {
+      flush()
+      blocks.push({ type: 'heading', level: 3, text: line })
       continue
     }
 
@@ -153,7 +230,7 @@ function parseBlocks(text) {
   return blocks
 }
 
-const blocks = computed(() => parseBlocks(article.value.content))
+const blocks = computed(() => parseBlocks(prepareContent(article.value.content)))
 const imageAttachments = computed(() => (props.message.attachments || []).filter(a => a.mime?.startsWith('image/')))
 const remainingImages = computed(() => imageAttachments.value.slice(1))
 const contentBlocks = computed(() => {
@@ -199,21 +276,24 @@ function fileType(mime) {
     <h1 class="article-title">{{ article.title }}</h1>
 
     <div class="article-byline">
-      <span class="byline-avatar">
-        <img v-if="message.sender_avatar" :src="message.sender_avatar" :alt="senderDisplayName(message)"
-          referrerpolicy="no-referrer" @error="message.sender_avatar = ''">
-        <span v-else>{{ senderInitial(message) }}</span>
-      </span>
-      <b>{{ senderDisplayName(message) }}</b>
-      <button v-if="canEditAlias" type="button" class="alias-toggle" @click="toggleAlias">
-        {{ needsAlias ? '补充昵称' : '修改昵称' }}
-      </button>
-      <span class="byline-dot">·</span>
-      <span class="byline-conv">{{ conversation }}</span>
-      <time :datetime="message.ts">{{ message.ts }}</time>
-      <span v-if="message.grp !== 'chatter'" :class="['grp', GROUP_CLASS[message.grp]]">
-        {{ GROUP_LABEL[message.grp] }}
-      </span>
+      <div class="byline-author">
+        <span class="byline-avatar">
+          <img v-if="message.sender_avatar" :src="message.sender_avatar" :alt="senderDisplayName(message)"
+            referrerpolicy="no-referrer" @error="message.sender_avatar = ''">
+          <span v-else>{{ senderInitial(message) }}</span>
+        </span>
+        <b>{{ senderDisplayName(message) }}</b>
+        <button v-if="canEditAlias" type="button" class="alias-toggle" @click="toggleAlias">
+          {{ needsAlias ? '补充昵称' : '修改昵称' }}
+        </button>
+      </div>
+      <div class="byline-meta">
+        <span class="byline-conv">{{ conversation }}</span>
+        <time :datetime="message.ts">{{ message.ts }}</time>
+        <span v-if="message.grp !== 'chatter'" :class="['grp', GROUP_CLASS[message.grp]]">
+          {{ GROUP_LABEL[message.grp] }}
+        </span>
+      </div>
     </div>
 
     <form v-if="aliasOpen" class="alias-form" @submit.prevent="saveAlias">
@@ -233,13 +313,13 @@ function fileType(mime) {
       <template v-for="(block, index) in contentBlocks" :key="index">
         <h2 v-if="block.type === 'heading' && block.level <= 2" class="article-h2">{{ block.text }}</h2>
         <h3 v-else-if="block.type === 'heading'" class="article-h3">{{ block.text }}</h3>
-        <p v-else-if="block.type === 'paragraph'" class="article-p" :class="{ 'article-lead': index === 0 }">{{ block.text }}</p>
-        <blockquote v-else-if="block.type === 'quote'" class="article-quote">{{ block.text }}</blockquote>
+        <p v-else-if="block.type === 'paragraph'" class="article-p" :class="{ 'article-lead': index === 0 }"><template v-for="(part, partIndex) in inlineParts(block.text)" :key="partIndex"><a v-if="part.type === 'link'" class="article-link" :href="part.href" target="_blank" rel="noopener noreferrer">{{ part.text }}</a><template v-else>{{ part.text }}</template></template></p>
+        <blockquote v-else-if="block.type === 'quote'" class="article-quote"><template v-for="(part, partIndex) in inlineParts(block.text)" :key="partIndex"><a v-if="part.type === 'link'" class="article-link" :href="part.href" target="_blank" rel="noopener noreferrer">{{ part.text }}</a><template v-else>{{ part.text }}</template></template></blockquote>
         <ol v-else-if="block.type === 'ordered'" class="article-list ordered">
-          <li v-for="(item, i) in block.items" :key="i">{{ item }}</li>
+          <li v-for="(item, i) in block.items" :key="i"><template v-for="(part, partIndex) in inlineParts(item)" :key="partIndex"><a v-if="part.type === 'link'" class="article-link" :href="part.href" target="_blank" rel="noopener noreferrer">{{ part.text }}</a><template v-else>{{ part.text }}</template></template></li>
         </ol>
         <ul v-else-if="block.type === 'bullet'" class="article-list">
-          <li v-for="(item, i) in block.items" :key="i">{{ item }}</li>
+          <li v-for="(item, i) in block.items" :key="i"><template v-for="(part, partIndex) in inlineParts(item)" :key="partIndex"><a v-if="part.type === 'link'" class="article-link" :href="part.href" target="_blank" rel="noopener noreferrer">{{ part.text }}</a><template v-else>{{ part.text }}</template></template></li>
         </ul>
         <figure v-else-if="block.type === 'attachment-image'" class="article-figure inline-figure">
           <img v-if="!failedImages.has(block.attachment.id)" :src="`/api/attachments/${block.attachment.id}`"
@@ -297,7 +377,7 @@ function fileType(mime) {
 
 <style scoped>
 .message-article {
-  max-width: 880px; margin: 0 auto 24px; padding: clamp(24px, 4vw, 52px);
+  width: 100%; max-width: 840px; margin: 0 auto 24px; padding: clamp(24px, 3.5vw, 44px);
   background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
   box-shadow: 0 1px 2px rgba(29, 28, 26, 0.03);
   font-family: var(--font);
@@ -308,17 +388,19 @@ function fileType(mime) {
 .article-source { border: none; background: transparent; color: var(--text-2); font-size: var(--text-xs); padding: 4px 0; cursor: pointer; }
 .article-source:hover { color: var(--brand-strong); }
 .article-title {
-  margin: 24px 0 20px; color: var(--text); font-size: clamp(28px, 3.5vw, 36px);
-  line-height: 1.3; font-weight: 750; letter-spacing: -.025em; overflow-wrap: anywhere;
+  margin: 20px 0 18px; color: var(--text); font-size: clamp(24px, 2.6vw, 30px);
+  line-height: 1.42; font-weight: 750; letter-spacing: -.02em; overflow-wrap: anywhere;
+  text-wrap: pretty;
 }
-.article-byline { display: flex; align-items: center; flex-wrap: wrap; gap: 7px 9px; color: var(--text-3); font-size: var(--text-xs); line-height: var(--leading-snug); }
-.article-byline b { color: var(--text-2); font-weight: 650; }
-.article-byline time { margin-left: 2px; font-variant-numeric: tabular-nums; }
-.byline-avatar { width: 24px; height: 24px; border-radius: 7px; overflow: hidden; display: inline-flex; align-items: center; justify-content: center; background: var(--surface-2); color: var(--text-3); font-size: var(--text-2xs); font-weight: 700; }
+.article-byline { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px 20px; color: var(--text-3); font-size: var(--text-xs); line-height: 1.5; }
+.byline-author { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
+.byline-author b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-2); font-weight: 650; }
+.byline-meta { display: inline-flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 7px 10px; min-width: 0; }
+.byline-meta time { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.byline-avatar { width: 26px; height: 26px; flex: none; border-radius: 8px; overflow: hidden; display: inline-flex; align-items: center; justify-content: center; background: var(--surface-2); color: var(--text-3); font-size: var(--text-2xs); font-weight: 700; }
 .byline-avatar img { width: 100%; height: 100%; object-fit: cover; }
-.byline-dot { color: var(--line); }
-.byline-conv { max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.alias-toggle { border: none; border-radius: 999px; padding: 3px 8px; background: var(--brand-weak); color: var(--brand-strong); font-size: var(--text-2xs); line-height: 1.4; cursor: pointer; }
+.byline-conv { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.alias-toggle { flex: none; border: none; border-radius: 999px; padding: 3px 8px; background: var(--brand-weak); color: var(--brand-strong); font-size: var(--text-2xs); line-height: 1.4; cursor: pointer; }
 .alias-toggle:hover { background: var(--brand); color: #fff; }
 .alias-form { margin-top: 18px; padding: 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-2); }
 .alias-form label { display: block; color: var(--text); font-size: var(--text-sm); font-weight: 650; }
@@ -330,16 +412,18 @@ function fileType(mime) {
 .alias-actions button[type="submit"] { border-color: #241f1a; background: #241f1a; color: #fff; }
 .alias-actions button:disabled { opacity: .6; cursor: wait; }
 .alias-error { display: block; margin-top: 8px; color: var(--warn); font-size: var(--text-xs); }
-.article-divider { height: 1px; background: var(--line); margin: 28px 0 32px; }
-.article-content { color: var(--text); font-size: 16px; line-height: 1.9; letter-spacing: .005em; }
-.article-p { margin: 0 0 20px; white-space: pre-line; overflow-wrap: anywhere; }
-.article-p.article-lead { color: var(--text-2); font-size: 17px; line-height: 1.85; }
+.article-divider { height: 1px; background: var(--line); margin: 24px 0 28px; }
+.article-content { max-width: 72ch; color: var(--text); font-size: 16px; line-height: 1.85; letter-spacing: 0; }
+.article-p { margin: 0 0 18px; white-space: pre-line; overflow-wrap: anywhere; }
+.article-link { color: var(--brand-strong); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; overflow-wrap: anywhere; }
+.article-link:hover { color: var(--brand); }
+.article-p.article-lead { color: var(--text); font-size: inherit; line-height: inherit; }
 .article-p:last-child { margin-bottom: 0; }
-.article-h2 { margin: 36px 0 14px; font-size: 22px; line-height: 1.45; font-weight: 700; letter-spacing: -.015em; }
-.article-h3 { margin: 28px 0 12px; font-size: 18px; line-height: 1.5; font-weight: 700; }
+.article-h2 { margin: 30px 0 12px; font-size: 21px; line-height: 1.5; font-weight: 700; letter-spacing: -.01em; }
+.article-h3 { margin: 24px 0 10px; font-size: 18px; line-height: 1.55; font-weight: 700; }
 .article-h2:first-child, .article-h3:first-child { margin-top: 0; }
-.article-list { margin: 0 0 22px; padding-left: 24px; }
-.article-list li { margin: 8px 0; padding-left: 3px; }
+.article-list { margin: 0 0 20px; padding-left: 24px; }
+.article-list li { margin: 7px 0; padding-left: 3px; }
 .article-list.ordered { padding-left: 22px; }
 .article-list.ordered li::marker { color: var(--brand-strong); font-weight: 700; }
 .article-list li::marker { color: var(--text-3); }
@@ -376,9 +460,11 @@ function fileType(mime) {
 
 @media (max-width: 640px) {
   .message-article { padding: 22px 18px; border-radius: 12px; }
-  .article-content { font-size: 15px; line-height: 1.9; }
-  .article-title { font-size: 25px; }
-  .article-byline time { width: 100%; margin-left: 33px; }
+  .article-content { font-size: 15px; line-height: 1.85; }
+  .article-title { margin-top: 18px; font-size: 23px; line-height: 1.45; }
+  .article-byline { align-items: flex-start; flex-direction: column; gap: 10px; }
+  .byline-meta { justify-content: flex-start; width: 100%; }
+  .byline-conv { max-width: 100%; }
   .article-footer { align-items: flex-start; flex-direction: column; }
   .article-image-link { grid-template-columns: auto 1fr; }
   .article-image-link em { display: none; }

@@ -3,6 +3,7 @@
 所有渠道（演示注入、IMAP 邮件、飞书 API、未来的本地只读微信）共用此管道，
 保证分诊与防幻觉日程提取的行为完全一致。"""
 import json
+import re
 
 import db
 import triage
@@ -55,3 +56,17 @@ def ingest(channel_key, conv_key, conv_title, sender, ts, text, dedup_key, accou
         db.ex("INSERT OR IGNORE INTO todos(text, source_msg_id, created_at) "
               "VALUES(?,?,?)", (triage.event_title(m["text"]), m["id"], now))
     return m, grp, event
+
+
+def repair_encoded_schedule_titles():
+    rows = db.q("SELECT e.id,e.title,m.text FROM schedule_events e "
+                "JOIN messages m ON m.id=e.source_msg_id")
+    repaired = 0
+    for row in rows:
+        if not re.search(r"=\?[^?]+\?[bBqQ]\?", row["title"] or ""):
+            continue
+        title = triage.event_title(row["text"])
+        if title and title != row["title"]:
+            db.ex("UPDATE schedule_events SET title=? WHERE id=?", (title, row["id"]))
+            repaired += 1
+    return repaired

@@ -1,11 +1,13 @@
+import os
 import mimetypes
 import re
+import shutil
 import uuid
 from pathlib import Path
 
 import db
 
-BASE = Path(__file__).resolve().parent / "uploads"
+BASE = Path(os.environ.get("FOCUSIN_UPLOADS") or Path(__file__).resolve().parent / "uploads")
 MAX_FILE_SIZE = 20 * 1024 * 1024
 MAX_TOTAL_SIZE = 100 * 1024 * 1024
 MAX_FILES = 200
@@ -93,6 +95,15 @@ def get_attachment(attachment_id, session_id):
     return rows[0] if rows else None
 
 
+def attachment_for_download(attachment_id):
+    rows = db.q("SELECT * FROM chat_attachments WHERE id=?", (attachment_id,))
+    return rows[0] if rows else None
+
+
+def attachment_path(row):
+    return _storage_path(row["storage_key"])
+
+
 def read_attachment_text(attachment_id, session_id, limit=4000):
     row = get_attachment(attachment_id, session_id)
     if not row:
@@ -142,3 +153,10 @@ def delete_attachments(attachment_ids, session_id):
         db.ex("DELETE FROM chat_attachments WHERE id=?", (row["id"],))
         deleted += 1
     return deleted
+
+
+def delete_session_files(session_id):
+    root = (BASE / _safe_session(session_id)).resolve()
+    if BASE.resolve() not in root.parents:
+        raise ValueError("附件目录无效")
+    shutil.rmtree(root, ignore_errors=True)

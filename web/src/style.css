@@ -1,30 +1,51 @@
 /* 聚光 FocusIn · 设计 token
-   体系：白与近黑表面 + 单一暖色品牌色（克制用法）
-   规范：8pt 间距网格 · 12px 统一卡片圆角 · 双层阴影 · spring 动效 */
+   体系：奶油表面 + 聚光橙操作色 + 灯笼金高光 + 深青品牌色
+   规范：8pt 间距网格 · 圆润卡片 · 双层阴影 · 轻快动效 */
 
 :root {
-  /* 表面与文字 */
-  --bg: #faf9f7;
-  --surface: #ffffff;
-  --surface-2: #f4f2ef;
-  --text: #1d1c1a;
-  --text-2: #625f59;
-  --text-3: #87837b;
-  --line: #ecebe7;
+  /* Qoder Sites 可调设计变量 */
+  --site-bg: #faf8f3;
+  --site-fg: #1d1c1a;
+  --site-accent: #ef8b23;
+  --site-on-accent: #ffffff;
+  --site-surface: #fffefa;
+  --site-muted: #625f59;
+  --site-border: #ecebe7;
+  --site-font: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans SC", "Source Han Sans SC", sans-serif;
+  --site-radius: 16px;
+  --site-space: 1;
+  --site-type: 1;
+  --site-motion: 1;
 
-  /* 品牌（暖色 · 聚光橙） */
-  --brand: #ef8b23;
-  --brand-weak: #fdeed9;
-  --brand-strong: #d9741a;
-  --grad-a: #f5a623;
-  --grad-b: #ef7d2e;
-  --grad-c: #d9541a;
+  /* 表面与文字 */
+  --bg: var(--site-bg);
+  --surface: var(--site-surface);
+  --surface-2: #f4f1e9;
+  --text: var(--site-fg);
+  --text-2: var(--site-muted);
+  --text-3: #87837b;
+  --line: var(--site-border);
+
+  /* 品牌（聚光橙 · 灯笼金 · 深青） */
+  --brand: var(--site-accent);
+  --brand-weak: #fff0d8;
+  --brand-strong: #c96716;
+  --gold: #d9a94e;
+  --gold-soft: #f6dfab;
+  --teal: #0b4b48;
+  --teal-soft: #dcece6;
+  --cream: #fff6df;
+  --grad-a: #f5bd55;
+  --grad-b: #ef8b23;
+  --grad-c: #cf5c1c;
   --ok: #2f9e6e;
   --warn: #e03131;
+  --link: #2563eb;
 
   /* 几何：8pt 网格 */
-  --radius: 12px;
-  --radius-sm: 8px;
+  --radius: var(--site-radius);
+  --radius-sm: calc(var(--site-radius) * .625);
+  --radius-lg: calc(var(--site-radius) * 1.375);
   --sp-1: 4px;
   --sp-2: 8px;
   --sp-3: 12px;
@@ -33,8 +54,8 @@
   --sp-6: 24px;
   --sp-8: 32px;
 
-  --font: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans SC", "Source Han Sans SC", sans-serif;
-  --font-display: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans SC", "Source Han Sans SC", sans-serif;
+  --font: var(--site-font);
+  --font-display: var(--site-font);
   --font-mono: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
   --text-2xs: 11px;
   --text-xs: 12px;
@@ -44,7 +65,7 @@
   --text-lg: 17px;
   --text-xl: 20px;
   --text-2xl: 24px;
-  --text-3xl: 28px;
+  --text-3xl: calc(28px * var(--site-type, 1));
   --leading-tight: 1.25;
   --leading-snug: 1.45;
   --leading-normal: 1.6;
@@ -57,10 +78,34 @@
               0 12px 32px rgba(29, 28, 26, 0.12);
 
   /* 动效 */
-  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
-  --ease-out: cubic-bezier(0, 0, 0.2, 1);
+  --ease-spring: cubic-bezier(0.22, 1.2, 0.36, 1);
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   --dur-1: 150ms;
-  --dur-2: 250ms;
+  --dur-2: calc(250ms * var(--site-motion, 1));
+  --dur-3: 420ms;
+}
+
+html[data-font-size="compact"] {
+  --text-2xs: 10px;
+  --text-xs: 11px;
+  --text-sm: 12px;
+  --text-base: 13px;
+  --text-md: 14px;
+  --text-lg: 16px;
+  --text-xl: 19px;
+  --text-2xl: 23px;
+  --text-3xl: 27px;
+}
+html[data-font-size="large"] {
+  --text-2xs: 12px;
+  --text-xs: 13px;
+  --text-sm: 14px;
+  --text-base: 15px;
+  --text-md: 16px;
+  --text-lg: 18px;
+  --text-xl: 21px;
+  --text-2xl: 25px;
+  --text-3xl: 29px;
 }
 
 [data-theme="dark"] {
@@ -72,6 +117,10 @@
   --text-3: #9b978f;
   --line: #2e2d2a;
   --brand-weak: #3a2c17;
+  --gold-soft: #4a3b20;
+  --teal-soft: #173c38;
+  --cream: #30291b;
+  --link: #7aa7ff;
   --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.25),
               0 4px 16px rgba(0, 0, 0, 0.3);
   --shadow-2: 0 4px 8px rgba(0, 0, 0, 0.3),
@@ -82,7 +131,11 @@
 html, body, #app { height: 100%; margin: 0; }
 body {
   font-family: var(--font);
-  background: var(--bg);
+  background:
+    radial-gradient(circle at 8% 0%, color-mix(in srgb, var(--gold-soft) 34%, transparent), transparent 28%),
+    radial-gradient(circle at 96% 12%, color-mix(in srgb, var(--teal-soft) 42%, transparent), transparent 25%),
+    var(--bg);
+  background-attachment: fixed;
   color: var(--text);
   font-size: var(--text-base);
   line-height: var(--leading-normal);
@@ -116,7 +169,7 @@ input, textarea, select { font-family: inherit; color: inherit; }
 }
 
 /* 可交互卡片：悬浮上浮 + 阴影升级 */
-.card-hover:hover, .ch-card:hover, .cw-card:hover, .fav li:hover {
+.card-hover:hover, .cw-card:hover, .fav li:hover {
   box-shadow: var(--shadow-2);
   transform: translateY(-2px);
 }
@@ -138,7 +191,7 @@ input, textarea, select { font-family: inherit; color: inherit; }
   letter-spacing: -0.01em;
   transition: all var(--dur-1) var(--ease-out);
 }
-.btn:hover { border-color: var(--brand); color: var(--brand-strong); }
+.btn:hover { border-color: color-mix(in srgb, var(--brand) 55%, var(--line)); color: var(--brand-strong); transform: translateY(-1px); }
 .btn:active { transform: scale(0.97); }
 .btn:disabled { opacity: 0.5; pointer-events: none; }
 
@@ -156,7 +209,7 @@ input, textarea, select { font-family: inherit; color: inherit; }
   border-color: #3a332c;
   transform: translateY(-1px);
 }
-.btn-brand { background: var(--brand); color: #fff; border-color: var(--brand); }
+.btn-brand { background: var(--brand); color: var(--site-on-accent); border-color: var(--brand); }
 .btn-brand:hover {
   background: var(--brand-strong);
   color: #fff;
@@ -207,15 +260,15 @@ input, textarea, select { font-family: inherit; color: inherit; }
   from { opacity: 0; transform: translateY(8px); }
   to { opacity: 1; transform: none; }
 }
-:is(.ch-row, .cw, .confirm-row, .quick, .fav) > * {
+:is(.cw, .confirm-row, .quick, .fav) > * {
   animation: fade-up 0.45s var(--ease-out) backwards;
 }
-:is(.ch-row, .cw, .confirm-row, .quick, .fav) > *:nth-child(2) { animation-delay: 0.05s; }
-:is(.ch-row, .cw, .confirm-row, .quick, .fav) > *:nth-child(3) { animation-delay: 0.1s; }
-:is(.ch-row, .cw, .confirm-row, .quick, .fav) > *:nth-child(4) { animation-delay: 0.15s; }
-:is(.ch-row, .cw, .confirm-row, .quick, .fav) > *:nth-child(5) { animation-delay: 0.2s; }
-:is(.ch-row, .cw, .confirm-row, .quick, .fav) > *:nth-child(6) { animation-delay: 0.25s; }
-:is(.ch-row, .cw, .confirm-row, .quick, .fav) > *:nth-child(n+7) { animation-delay: 0.3s; }
+:is(.cw, .confirm-row, .quick, .fav) > *:nth-child(2) { animation-delay: 0.05s; }
+:is(.cw, .confirm-row, .quick, .fav) > *:nth-child(3) { animation-delay: 0.1s; }
+:is(.cw, .confirm-row, .quick, .fav) > *:nth-child(4) { animation-delay: 0.15s; }
+:is(.cw, .confirm-row, .quick, .fav) > *:nth-child(5) { animation-delay: 0.2s; }
+:is(.cw, .confirm-row, .quick, .fav) > *:nth-child(6) { animation-delay: 0.25s; }
+:is(.cw, .confirm-row, .quick, .fav) > *:nth-child(n+7) { animation-delay: 0.3s; }
 
 /* 涟漪（消息入站） */
 @keyframes ripple {

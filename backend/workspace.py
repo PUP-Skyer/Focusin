@@ -87,9 +87,7 @@ def resolve_target(workspace_id, path, write=False):
         row = matches[0]
         target = requested.resolve()
     else:
-        if workspace_id:
-            row = rows[0]
-        elif len(rows) == 1:
+        if workspace_id or len(rows) == 1:
             row = rows[0]
         else:
             raise ValueError("多个工作区下相对路径需要指定 workspace_id")
@@ -114,7 +112,7 @@ def list_directory(workspace_id, path="."):
             continue
         entries.append({"name": child.name, "type": "folder" if child.is_dir() else "file",
                         "size": child.stat().st_size if child.is_file() else None})
-    return {"workspace": row["name"], "path": str(target), "entries": entries}
+    return {"workspace_id": row["id"], "workspace": row["name"], "path": str(target), "entries": entries}
 
 
 def read_text(workspace_id, path):

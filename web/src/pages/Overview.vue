@@ -1,7 +1,7 @@
 <script setup>
 import { computed, inject, onMounted, ref } from 'vue'
+import Mascot from '../components/Mascot.vue'
 import { get, post, GROUP_LABEL, GROUP_CLASS, CH_CLASS, messageSource, openMessageSource, senderDisplayName } from '../api.js'
-import ChannelIcon from '../components/ChannelIcon.vue'
 
 const gotoMessages = inject('gotoMessages')
 const goChat = inject('goChat')
@@ -37,8 +37,6 @@ const hovered = ref(null)
 const barsTotal = b => Object.values(b.counts).reduce((a, b) => a + b, 0)
 const CH_NAME = computed(() => Object.fromEntries(
   (data.value?.channels || []).map(c => [c.key, c.name])))
-const maxCh = computed(() =>
-  Math.max(...(data.value?.channels || []).map(c => c.msgs), 1))
 
 function jump(m) {
   gotoMessages({ channel: m.channel_key, conv: m.conv_key, account: m.account_key || '' })
@@ -75,35 +73,18 @@ function hl(t) {
     <!-- Hero：今日聚光横幅 -->
     <section class="hero card">
       <div class="hero-txt">
-        <p class="hi">{{ hello }}，今天有 {{ data.hero.things }} 件事需要你 🔥</p>
-        <h1>{{ data.hero.convs }} 个会话 · {{ data.hero.msgs }} 条消息，聚成一束光</h1>
+        <p class="hi">{{ hello }}，{{ data.hero.msgs ? `${data.hero.scope}有 ${data.hero.things} 件事需要你 🔥` : '还没有可汇聚的消息' }}</p>
+        <h1>{{ data.hero.msgs ? `${data.hero.convs} 个会话 · ${data.hero.msgs} 条消息，聚成一束光` : '连接渠道，让重要信息聚成一束光' }}</h1>
         <p class="sub">已自动分诊：待办 / 日程 / 通知 / 重要已就位，闲聊默认折叠。</p>
+        <p v-if="!data.hero.msgs && data.recent.length" class="hero-note">今天暂无新消息，先为你保留{{ data.recent_range }}的重要事项。</p>
         <button class="btn btn-primary" @click="goChat">开始今日聚光 →</button>
       </div>
-      <div class="hero-deco"><span>✦</span> <span>✧</span> <span>✦</span></div>
-    </section>
-
-    <!-- 渠道进度卡片行 -->
-    <section class="ch-row">
-      <div v-for="c in data.channels" :key="c.key" class="card ch-card"
-        @click="gotoMessages({ channel: c.key })">
-        <ChannelIcon :channel="c.key" />
-        <div class="ch-main">
-          <div class="ch-top">
-            <span :class="['ch-dot', CH_CLASS[c.key]]" />
-            <b>{{ c.name }}</b>
-            <span class="more">···</span>
-          </div>
-          <p class="big">{{ c.msgs }}<i> 条今日</i></p>
-          <div class="ch-track" :title="`占今日最活跃渠道的 ${Math.round((c.msgs / maxCh) * 100)}%`">
-            <i :class="CH_CLASS[c.key]" :style="{ width: (c.msgs / maxCh) * 100 + '%' }" />
-          </div>
-          <p class="mini" :class="{ hot: c.todo }">
-            {{ c.type === 'official' ? '官方 API' : c.type === 'imap' ? 'IMAP 水位' : '本地只读 · 实验' }}
-            · 待办 {{ c.todo }}
-          </p>
-        </div>
+      <div class="hero-mascot" aria-hidden="true">
+        <span class="mascot-halo" />
+        <Mascot mood="happy" :size="138" />
+        <span class="mascot-chip">小聚 · 今日陪跑</span>
       </div>
+      <div class="hero-deco"><span>✦</span> <span>✧</span> <span>✦</span></div>
     </section>
 
     <div class="cols">
@@ -112,9 +93,9 @@ function hl(t) {
         <section class="card block">
           <header class="blk-hd">
             <h3>继续查看</h3>
-            <span class="blk-sub">打开即答案 · 待办 {{ data.stats.todos }} 个</span>
+            <span class="blk-sub">{{ data.recent_range }} · 待办 {{ data.stats.todos }} 个</span>
           </header>
-          <div class="cw">
+          <div v-if="data.recent.length" class="cw">
             <article v-for="m in data.recent" :key="m.id" class="card cw-card"
               :title="sourceTitle(m)" role="link" tabindex="0"
               @click="openSource(m)" @keydown.enter.self.prevent="openSource(m)">
@@ -133,6 +114,7 @@ function hl(t) {
               </footer>
             </article>
           </div>
+          <p v-else class="empty-state">还没有可展示的重要消息，可先到「渠道接入」连接你的账号。</p>
         </section>
 
         <!-- 今日简报表 -->
@@ -144,6 +126,7 @@ function hl(t) {
           <table class="digest">
             <thead><tr><th>来源</th><th>类型</th><th>一行摘要</th><th></th></tr></thead>
             <tbody>
+              <tr v-if="!data.digest.length" class="empty-row"><td colspan="4">今日简报会在这里汇总最近的重要事项。</td></tr>
               <tr v-for="m in data.digest" :key="m.id" :title="sourceTitle(m)"
                 role="link" tabindex="0" @click="openSource(m)"
                 @keydown.enter.self.prevent="openSource(m)">
@@ -203,7 +186,7 @@ function hl(t) {
         <!-- 常用群组 -->
         <section class="card block">
           <header class="blk-hd"><h3>常用会话</h3><span class="blk-sub">＋</span></header>
-          <ul class="fav">
+          <ul v-if="data.recent.length" class="fav">
             <li v-for="m in data.recent.slice(0, 3)" :key="'f' + m.id"
               @click="jump(m)">
               <span :class="['ch-dot', CH_CLASS[m.channel_key]]" />
@@ -211,6 +194,7 @@ function hl(t) {
               <button class="btn mini-btn">进入</button>
             </li>
           </ul>
+          <p v-else class="empty-state">连接渠道后，常用会话会显示在这里。</p>
         </section>
       </div>
     </div>
@@ -256,11 +240,13 @@ function hl(t) {
 }
 
 .hero {
-  position: relative; overflow: hidden; color: #fff;
+  position: relative; overflow: hidden; color: #fff8e8;
   background:
-    radial-gradient(520px 260px at 12% -10%, rgba(255, 235, 200, 0.22), transparent 65%),
-    linear-gradient(115deg, #f9bd4a 0%, var(--grad-a) 36%, var(--grad-b) 68%, var(--grad-c) 100%);
-  border: none; padding: var(--sp-6) var(--sp-8);
+    radial-gradient(520px 280px at 12% -10%, rgba(246, 191, 84, 0.24), transparent 65%),
+    radial-gradient(360px 220px at 92% 110%, rgba(239, 139, 35, 0.24), transparent 70%),
+    linear-gradient(118deg, #0b4b48 0%, #12625a 48%, #9b551f 118%);
+  border: 1px solid rgba(11, 75, 72, .18); padding: var(--sp-6) var(--sp-8);
+  box-shadow: 0 16px 36px rgba(11, 75, 72, .14);
 }
 .hero::after {
   content: ""; position: absolute; inset: 0; pointer-events: none;
@@ -270,6 +256,7 @@ function hl(t) {
   content: ""; position: absolute; inset: 0; pointer-events: none;
   background: radial-gradient(300px 140px at 95% 95%, rgba(60, 20, 0, 0.18), transparent 70%);
 }
+.hero-txt { position: relative; z-index: 2; max-width: calc(100% - 190px); }
 .hi { margin: 0 0 var(--sp-1); font-size: var(--text-base); opacity: 0.92; font-weight: 500; line-height: var(--leading-snug); }
 h1 {
   margin: 0 0 var(--sp-2);
@@ -280,40 +267,25 @@ h1 {
   text-wrap: balance;
 }
 .hero .sub { margin: 0 0 var(--sp-5); font-size: var(--text-sm); line-height: var(--leading-snug); opacity: 0.88; }
+.hero-note { position: relative; z-index: 2; display: inline-flex; margin: calc(var(--sp-3) * -1) 0 var(--sp-4); padding: 5px 10px; border: 1px solid rgba(255,255,255,.24); border-radius: 999px; background: rgba(255,255,255,.1); font-size: var(--text-xs); line-height: var(--leading-snug); color: rgba(255,248,232,.94); }
 .hero .btn-primary { background: #fff; border-color: #fff; color: #7a3a0a; }
 .hero .btn-primary:hover { background: #fff; color: #5c2a04; }
-.hero-deco { position: absolute; right: 44px; top: 32px; font-size: 18px; }
-.hero-deco span { display: inline-block; animation: twinkle 2.4s ease-in-out infinite; }
+.hero-mascot { position: absolute; z-index: 2; right: clamp(28px, 4vw, 58px); top: 50%; transform: translateY(-50%); display: grid; justify-items: center; gap: 9px; }
+.hero-mascot :deep(.mascot) { box-shadow: 0 0 0 1px rgba(239, 197, 109, .45), 0 16px 34px rgba(0, 0, 0, .24); }
+.mascot-halo { position: absolute; width: 176px; height: 176px; top: -19px; border-radius: 50%; background: radial-gradient(circle, rgba(246, 190, 82, .24), transparent 68%); filter: blur(8px); }
+.mascot-chip { position: relative; padding: 4px 10px; border: 1px solid rgba(255, 246, 223, .2); border-radius: 999px; background: rgba(4, 39, 38, .32); color: rgba(255, 248, 232, .82); font-size: 10px; letter-spacing: .04em; backdrop-filter: blur(8px); }
+.hero-deco { position: absolute; right: 218px; top: 26px; font-size: 16px; }
+.hero-deco span { display: inline-block; color: var(--gold-soft); animation: twinkle 2.4s ease-in-out infinite; }
 .hero-deco span:nth-child(2) { animation-delay: 0.8s; }
 .hero-deco span:nth-child(3) { animation-delay: 1.6s; }
-
-.ch-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: var(--sp-3); }
-.ch-card {
-  display: flex; gap: var(--sp-3); align-items: flex-start;
-  padding: var(--sp-4); cursor: pointer;
-}
-.ch-main { flex: 1; min-width: 0; }
-.ch-track {
-  height: 4px; border-radius: 999px; background: var(--surface-2);
-  overflow: hidden; margin: var(--sp-2) 0 var(--sp-1);
-}
-.ch-track i {
-  display: block; height: 100%; border-radius: 999px; min-width: 0;
-  transition: width 0.5s var(--ease-spring);
-}
-.ch-top { display: flex; align-items: center; gap: var(--sp-2); }
-.ch-top b { font-size: var(--text-base); font-weight: 650; }
-.more { margin-left: auto; color: var(--text-3); letter-spacing: 2px; }
-.big { font-size: 26px; font-weight: 650; margin: var(--sp-2) 0 var(--sp-1); letter-spacing: -0.025em; line-height: 1.15; }
-.big i { font-style: normal; font-size: var(--text-xs); color: var(--text-3); font-weight: 400; margin-left: 3px; }
-.mini { margin: 0; font-size: var(--text-xs); line-height: var(--leading-snug); color: var(--text-3); }
-.mini.hot { color: var(--brand-strong); font-weight: 600; }
 
 .cols { display: grid; grid-template-columns: 1fr 320px; gap: var(--sp-4); align-items: start; }
 .block { padding: var(--sp-5); }
 .blk-hd { display: flex; align-items: baseline; gap: var(--sp-3); margin-bottom: var(--sp-4); }
 .blk-hd h3 { margin: 0; font-family: var(--font-display); font-size: var(--text-lg); font-weight: 700; letter-spacing: -0.015em; }
 .blk-sub { font-size: var(--text-xs); line-height: var(--leading-snug); color: var(--text-3); margin-left: auto; }
+.empty-state { margin: 0; padding: 18px 0; color: var(--text-3); font-size: var(--text-sm); line-height: var(--leading-relaxed); }
+.empty-row td { color: var(--text-3); text-align: center; padding: 28px 12px; }
 
 .cw { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: var(--sp-3); }
 .cw-card { padding: var(--sp-4); cursor: pointer; border-radius: 12px; transition: transform 150ms ease, box-shadow 150ms ease; }
@@ -415,7 +387,20 @@ h1 {
 .fav .btn { margin-left: auto; }
 
 @media (max-width: 1100px) {
-  .ch-row { grid-template-columns: repeat(3, 1fr); }
   .cols { grid-template-columns: 1fr; }
+}
+@media (max-width: 760px) {
+  .hero { padding: 22px; }
+  .hero-txt { max-width: calc(100% - 76px); }
+  .hero h1 { font-size: 23px; }
+  .hero-mascot { right: 16px; top: 18px; transform: none; }
+  .hero-mascot :deep(.mascot) { width: 68px !important; height: 68px !important; }
+  .mascot-halo { width: 86px; height: 86px; top: -9px; }
+  .mascot-chip, .hero-deco { display: none; }
+}
+@media (max-width: 480px) {
+  .hero-txt { max-width: none; padding-top: 74px; }
+  .hero-mascot { right: 18px; }
+  .hero .sub { max-width: 100%; }
 }
 </style>

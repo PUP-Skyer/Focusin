@@ -1,21 +1,25 @@
 <script setup>
 import { onMounted, computed, ref } from 'vue'
-import Mascot from './Mascot.vue'
+import AccountMenu from './AccountMenu.vue'
 import ChannelIcon from './ChannelIcon.vue'
-import { get, groupConversations, conversationGroupKey } from '../api.js'
+import Mascot from './Mascot.vue'
+import { get, groupConversations } from '../api.js'
 
-const props = defineProps({ tab: String })
-const emit = defineEmits(['select'])
+const props = defineProps({ tab: String, themeMode: String, mood: String })
+const emit = defineEmits(['select', 'theme'])
 const convs = ref([])
 const emailAccounts = ref([])
-const collapsed = ref(new Set())
+const expanded = ref(new Set())
+const collapsed = computed(() => new Set(channelGroups.value
+  .filter(group => !expanded.value.has(group.key))
+  .map(group => group.key)))
 
 const channelGroups = computed(() => groupConversations(convs.value, emailAccounts.value))
 
 function toggleChannel(key) {
-  collapsed.value = new Set(collapsed.value.has(key)
-    ? [...collapsed.value].filter(k => k !== key)
-    : [...collapsed.value, key])
+  expanded.value = expanded.value.has(key)
+    ? new Set([...expanded.value].filter(k => k !== key))
+    : new Set([...expanded.value, key])
 }
 
 async function load() {
@@ -30,7 +34,6 @@ onMounted(() => {
 })
 
 function jumpTo(c) {
-  collapsed.value.delete(conversationGroupKey(c))
   emit('select', 'messages')
   window.dispatchEvent(new CustomEvent('fi-jump', {
     detail: { channel: c.channel_key, conv: c.conv_key, account: c.account_key || '', stamp: Date.now() }
@@ -41,8 +44,8 @@ function jumpTo(c) {
 <template>
   <aside class="side">
     <div class="brand">
-      <span class="mark">◉</span>
-      <b>聚光</b><i>FocusIn</i>
+      <Mascot mood="happy" :size="36" />
+      <div class="brand-copy"><b>聚光</b><i>FocusIn</i></div>
     </div>
 
     <nav class="nav">
@@ -69,16 +72,14 @@ function jumpTo(c) {
 
       <button :class="{ on: tab === 'calendar' }" @click="emit('select', 'calendar')">日历</button>
       <button :class="{ on: tab === 'chat' }" @click="emit('select', 'chat')">对话</button>
+      <button :class="{ on: tab === 'tasks' }" @click="emit('select', 'tasks')">事项与任务</button>
+      <button :class="{ on: tab === 'workbench' }" @click="emit('select', 'workbench')">工作台</button>
       <button :class="{ on: tab === 'connectors' }" @click="emit('select', 'connectors')">渠道接入</button>
-      <button :class="{ on: tab === 'settings' }" @click="emit('select', 'settings')">设置</button>
     </nav>
 
     <div class="foot">
-      <div class="me">
-        <Mascot mood="idle" :size="34" />
-        <div class="me-txt"><b>小聚</b><span>在线 · 聚光中</span></div>
-      </div>
-      <p class="slogan">聚合消息，聚焦要事。<br>不是让你看更多消息，而是让你少看消息。</p>
+      <AccountMenu :theme-mode="themeMode" :mood="mood"
+        @theme="emit('theme', $event)" @settings="emit('select', 'settings')" />
     </div>
   </aside>
 </template>
@@ -89,9 +90,9 @@ function jumpTo(c) {
   background: var(--surface); border-right: 1px solid var(--line);
   padding: 18px 12px;
 }
-.brand { display: flex; align-items: baseline; gap: 6px; padding: 4px 10px 16px; }
-.mark { color: var(--brand); font-size: 18px; }
-.brand b { font-family: var(--font-display); font-size: 18px; font-weight: 750; letter-spacing: -.02em; }
+.brand { display: flex; align-items: center; gap: 10px; padding: 4px 8px 17px; }
+.brand-copy { display: flex; align-items: baseline; gap: 5px; }
+.brand b { font-family: var(--font-display); font-size: 19px; font-weight: 800; letter-spacing: -.03em; }
 .brand i { font-style: normal; font-size: var(--text-2xs); color: var(--text-3); letter-spacing: .01em; }
 
 .nav { display: flex; flex-direction: column; gap: 2px; min-height: 0; overflow-y: auto; }
@@ -101,7 +102,7 @@ function jumpTo(c) {
   font-size: var(--text-base); line-height: 1.35;
 }
 .nav > button:hover { background: var(--surface-2); }
-.nav > button.on { background: var(--brand-weak); color: var(--brand-strong); font-weight: 600; }
+.nav > button.on { background: linear-gradient(100deg, var(--brand-weak), color-mix(in srgb, var(--gold-soft) 45%, var(--surface))); color: var(--brand-strong); font-weight: 650; box-shadow: inset 3px 0 0 var(--brand); }
 
 .sub { margin: 2px 0 6px; display: flex; flex-direction: column; gap: 1px; }
 .ch-group + .ch-group { margin-top: 4px; }
@@ -136,9 +137,5 @@ function jumpTo(c) {
   color: var(--brand-strong); border-radius: 999px; font-size: var(--text-2xs); padding: 0 6px;
 }
 
-.foot { margin-top: auto; }
-.me { display: flex; gap: 8px; align-items: center; padding: 8px 6px; }
-.me b { font-size: var(--text-sm); line-height: 1.35; display: block; }
-.me span { font-size: var(--text-xs); color: var(--ok); }
-.slogan { font-size: var(--text-xs); color: var(--text-3); line-height: var(--leading-snug); margin: 8px 6px 0; }
+.foot { margin-top: auto; padding-top: 12px; border-top: 1px solid var(--line); }
 </style>

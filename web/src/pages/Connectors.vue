@@ -1,6 +1,10 @@
 <script setup>
 import { onMounted, ref } from 'vue'
-import { get, post, notifyConversationsChanged } from '../api.js'
+import {
+  IS_DEMO, get, post, notifyConversationsChanged, siteSession, siteLoginUrl,
+  saveSiteFeishuApp, clearSiteFeishuApp, startSiteFeishu, disconnectSiteFeishu,
+  siteFeishuChats, updateSiteFeishuChat, syncSiteFeishu, siteFeishuMessages,
+} from '../api.js'
 
 const list = ref([])
 const form = ref({})
@@ -18,6 +22,20 @@ const keywordFeedback = ref({})
 const feishuOauth = ref({ authorized: false, configured: false, user: null })
 const oauthStarting = ref(false)
 const oauthFeedback = ref('')
+const mode = ref('sample')
+const siteUser = ref(null)
+const siteState = ref({ configured: false, feishu_app_configured: false, connection: null, callback_url: '' })
+const siteLoading = ref(false)
+const siteFeedback = ref('')
+const realChats = ref([])
+const activeRealChatId = ref('')
+const realMessages = ref([])
+const realSyncing = ref(false)
+const realSyncResult = ref(null)
+const realKeywordDraft = ref('')
+const realSaving = ref(false)
+const realAppForm = ref({ app_id: '', app_secret: '' })
+const realAppSaving = ref(false)
 
 const formKey = (c, aid = selectedAccount.value[c.key]) =>
   c.key === 'email' ? `${c.key}:${aid || 'new'}` : c.key
@@ -84,16 +102,180 @@ async function logoutFeishuOAuth() {
   oauthFeedback.value = '已退出飞书账号，后续将使用应用机器人身份同步'
 }
 
+async function loadSiteSession() {
+  siteLoading.value = true
+  try {
+    siteState.value = await siteSession()
+    siteUser.value = siteState.value.user || null
+    if (siteState.value.connection) await loadRealChats()
+    else {
+      realChats.value = []
+      realMessages.value = []
+      activeRealChatId.value = ''
+    }
+  } catch (error) {
+    if (error.status === 401) {
+      siteUser.value = null
+      siteState.value.connection = null
+    } else {
+      siteFeedback.value = error.message || '真实账号服务暂时不可用'
+    }
+  } finally {
+    siteLoading.value = false
+  }
+}
+
+async function loadRealChats() {
+  const result = await siteFeishuChats()
+  realChats.value = result.items || []
+  if (!realChats.value.some(chat => chat.id === activeRealChatId.value)) {
+    activeRealChatId.value = realChats.value.find(chat => chat.selected)?.id || ''
+    realMessages.value = []
+  }
+  if (activeRealChatId.value) await selectRealChat(activeRealChatId.value)
+}
+
+const activeRealChat = () => realChats.value.find(chat => chat.id === activeRealChatId.value) || null
+
+async function selectRealChat(id) {
+  activeRealChatId.value = id
+  realKeywordDraft.value = activeRealChat.value?.keywords?.join('\n') || ''
+  if (!id) return
+  const result = await siteFeishuMessages(activeRealChat.value.chat_id)
+  realMessages.value = result.items || []
+}
+
+async function toggleRealChat(chat) {
+  realSaving.value = true
+  try {
+    await updateSiteFeishuChat(chat.id, { selected: !chat.selected })
+    await loadRealChats()
+  } catch (error) {
+    siteFeedback.value = error.message || '保存失败'
+  } finally {
+    realSaving.value = false
+  }
+}
+
+async function saveRealChat() {
+  const chat = activeRealChat.value
+  if (!chat) return
+  const keywords = [...new Set(realKeywordDraft.value.split(/[,，\n]+/).map(item => item.trim()).filter(Boolean))]
+  realSaving.value = true
+  try {
+    await updateSiteFeishuChat(chat.id, {
+      sync_mode: chat.sync_mode,
+      keywords,
+    })
+    await loadRealChats()
+    siteFeedback.value = '已保存，点击「同步这个消息」应用规则'
+  } catch (error) {
+    siteFeedback.value = error.message || '保存失败'
+  } finally {
+    realSaving.value = false
+  }
+}
+
+async function syncReal(loadOlder = false) {
+  realSyncing.value = true
+  siteFeedback.value = ''
+  try {
+    realSyncResult.value = await syncSiteFeishu(loadOlder)
+    await loadSiteSession()
+  } catch (error) {
+    siteFeedback.value = error.message || '同步失败'
+  } finally {
+    realSyncing.value = false
+  }
+}
+
+async function saveRealApp() {
+  const appId = realAppForm.value.app_id.trim()
+  const appSecret = realAppForm.value.app_secret.trim()
+  if (!appId || !appSecret) {
+    siteFeedback.value = '请填写你自己的飞书 App ID 和 App Secret'
+    return
+  }
+  realAppSaving.value = true
+  siteFeedback.value = ''
+  try {
+    await saveSiteFeishuApp({ app_id: appId, app_secret: appSecret })
+    realAppForm.value.app_secret = ''
+    await loadSiteSession()
+    siteFeedback.value = '应用凭据已加密保存，现在可以连接飞书账号'
+  } catch (error) {
+    siteFeedback.value = error.message?.includes('feishu_disconnect_required')
+      ? '请先断开当前飞书连接，再更换应用凭据'
+      : error.message || '应用凭据保存失败'
+  } finally {
+    realAppSaving.value = false
+  }
+}
+
+async function clearRealApp() {
+  if (!window.confirm('清除后将删除你自己填写的飞书应用凭据，确定继续吗？')) return
+  realAppSaving.value = true
+  try {
+    await clearSiteFeishuApp()
+    realAppForm.value = { app_id: '', app_secret: '' }
+    await loadSiteSession()
+    siteFeedback.value = '已清除飞书应用凭据'
+  } catch (error) {
+    siteFeedback.value = error.message?.includes('feishu_disconnect_required')
+      ? '请先断开当前飞书连接，再清除应用凭据'
+      : error.message || '清除失败'
+  } finally {
+    realAppSaving.value = false
+  }
+}
+
+async function startRealFeishu() {
+  siteFeedback.value = ''
+  if (!siteState.value.feishu_app_configured) {
+    siteFeedback.value = '请先填写并保存你自己的飞书应用凭据'
+    return
+  }
+  try {
+    const result = await startSiteFeishu()
+    window.location.assign(result.authorize_url)
+  } catch (error) {
+    siteFeedback.value = error.message || '无法发起飞书授权'
+  }
+}
+
+async function disconnectRealFeishu() {
+  if (!window.confirm('断开后将删除此账号在公开站同步的消息与群聊选择，确定继续吗？')) return
+  try {
+    await disconnectSiteFeishu()
+    await loadSiteSession()
+    siteFeedback.value = '已断开飞书账号'
+  } catch (error) {
+    siteFeedback.value = error.message || '断开失败'
+  }
+}
+
+function realTime(value) {
+  if (!value) return ''
+  return new Intl.DateTimeFormat('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).format(new Date(value))
+}
+
+function realChatUrl(chatId) {
+  return `https://applink.feishu.cn/client/chat/open?openChatId=${encodeURIComponent(chatId)}`
+}
+
 onMounted(async () => {
   const params = new URLSearchParams(window.location.search)
   const feishuResult = params.get('feishu')
-  if (feishuResult === 'connected') oauthFeedback.value = '飞书账号授权成功'
-  if (feishuResult === 'denied') oauthFeedback.value = '你取消了飞书授权'
+  if (feishuResult) mode.value = 'real'
+  if (feishuResult === 'connected') { oauthFeedback.value = '飞书账号授权成功'; siteFeedback.value = '飞书账号授权成功' }
+  if (feishuResult === 'denied') { oauthFeedback.value = '你取消了飞书授权'; siteFeedback.value = '你取消了飞书授权' }
   if (feishuResult === 'oauth_failed') {
     oauthFeedback.value = `飞书授权失败：${params.get('reason') || '请重试'}`
+    siteFeedback.value = `飞书授权失败：${params.get('reason') || '请重试'}`
   }
   await load()
-  await loadFeishuOauth()
+  if (IS_DEMO) await loadSiteSession()
+  else await loadFeishuOauth()
 })
 
 function open(c) {
@@ -234,11 +416,168 @@ const feishuIdentity = () => feishuOauth.value.authorized
 
 <template>
   <div class="conn">
+    <div v-if="IS_DEMO" class="mode-switch" role="tablist" aria-label="账号数据模式">
+      <button :class="{ on: mode === 'sample' }" role="tab" :aria-selected="mode === 'sample'" @click="mode = 'sample'">
+        示例会话
+      </button>
+      <button :class="{ on: mode === 'real' }" role="tab" :aria-selected="mode === 'real'" @click="mode = 'real'">
+        我的真实账号
+      </button>
+      <span>{{ mode === 'sample' ? '公开演示数据与真实消息彼此隔离' : '登录后仅展示你本人的数据' }}</span>
+    </div>
+
+    <section v-if="IS_DEMO && mode === 'real'" class="card real-panel">
+      <header class="real-head">
+        <div>
+          <span class="real-eyebrow">PRIVATE CONNECTION</span>
+          <h2>我的真实账号</h2>
+          <p>连接飞书后，只同步你手动勾选的群聊；公开示例不会读取或混入这些消息。</p>
+        </div>
+        <span class="identity-chip">{{ siteUser ? 'Qoder 已登录' : '需要登录' }}</span>
+      </header>
+
+      <p v-if="siteLoading" class="real-empty">正在读取账号状态…</p>
+      <div v-else-if="!siteUser" class="real-login">
+        <b>先登录 Qoder，再连接你的飞书账号</b>
+        <p>登录身份用于隔离每位用户的连接、群聊选择与消息。访客无需登录也能继续浏览示例会话。</p>
+        <a class="btn btn-primary" :href="siteLoginUrl('/connectors')">登录并连接真实账号</a>
+      </div>
+      <div v-else-if="!siteState.configured" class="real-notice">
+        <b>真实账号服务尚未完成配置</b>
+        <p>站点加密服务尚未就绪。飞书应用仍由每位用户自行填写；当前不会保存任何真实账号数据。</p>
+      </div>
+      <template v-else>
+        <section v-if="!siteState.connection" class="real-app-config">
+          <div class="real-app-heading">
+            <div>
+              <b>填写你自己的飞书应用</b>
+              <p>聚光只提供输入与授权入口，不使用开发者的公共应用。凭据按你的 Qoder 账号加密保存，不会回传明文。</p>
+            </div>
+            <span v-if="siteState.feishu_app_configured" class="identity-chip">已加密保存</span>
+          </div>
+          <form class="real-app-form" @submit.prevent="saveRealApp">
+            <label class="field">飞书开放平台应用 ID（cli_ 开头）
+              <input v-model="realAppForm.app_id" name="app_id" autocomplete="off" spellcheck="false"
+                maxlength="110" placeholder="cli_xxxxxxxxxxxxxxxx" :disabled="realAppSaving">
+            </label>
+            <label class="field">App Secret
+              <input v-model="realAppForm.app_secret" name="app_secret" type="password" autocomplete="new-password"
+                maxlength="512" placeholder="填写你自己的应用密钥" :disabled="realAppSaving">
+            </label>
+            <div class="real-app-actions">
+              <button class="btn btn-primary" type="submit" :disabled="realAppSaving">
+                {{ realAppSaving ? '保存中…' : (siteState.feishu_app_configured ? '更新应用凭据' : '加密保存应用凭据') }}
+              </button>
+              <button v-if="siteState.feishu_app_configured" class="btn mini-btn" type="button"
+                :disabled="realAppSaving" @click="clearRealApp">清除</button>
+            </div>
+          </form>
+          <details class="real-app-help">
+            <summary>在哪里填写回调地址、申请权限和添加机器人？</summary>
+            <ol>
+              <li>打开飞书开放平台的「开发者后台 → 你的应用 → 安全设置」，在重定向 URL 中添加下方完整地址。</li>
+              <li>在「权限管理」开通：<code>offline_access</code>、<code>im:chat:readonly</code>、<code>im:message:readonly</code>、<code>im:message.group_msg:get_as_user</code>、<code>contact:user.base:readonly</code>，并发布应用版本。</li>
+              <li>启用应用机器人，把它添加到你管理的目标群；然后回到这里连接账号并手动勾选群聊。</li>
+            </ol>
+            <p>授权回调地址</p>
+            <code>{{ siteState.callback_url }}</code>
+            <p>App Secret 仅在提交时使用。断开飞书账号不会删除应用配置，方便下次重新连接。</p>
+          </details>
+        </section>
+
+        <div class="real-account">
+          <img v-if="siteState.connection?.picture" :src="siteState.connection.picture" alt="">
+          <span v-else class="real-avatar">飞</span>
+          <div>
+            <b>{{ siteState.connection?.display_name || siteUser.name || '飞书账号' }}</b>
+            <small>{{ siteState.connection ? '用户身份已连接' : siteState.feishu_app_configured ? '应用已就绪，等待授权' : '尚未保存应用凭据' }}</small>
+          </div>
+          <button v-if="siteState.connection" class="btn mini-btn" @click="disconnectRealFeishu">断开连接</button>
+          <button v-else class="btn btn-primary" :disabled="!siteState.feishu_app_configured"
+            @click="startRealFeishu">连接我的飞书账号</button>
+        </div>
+
+        <template v-if="siteState.connection">
+          <div class="real-layout">
+            <aside class="real-chats">
+              <div class="real-section-head">
+                <b>选择群聊</b>
+                <button class="btn mini-btn" @click="loadRealChats">刷新</button>
+              </div>
+              <p class="real-help">未勾选的群聊不会请求消息接口。</p>
+              <div v-for="chat in realChats" :key="chat.id" class="real-chat" :class="{ on: chat.id === activeRealChatId }">
+                <input type="checkbox" :checked="chat.selected" :disabled="realSaving" @change="toggleRealChat(chat)">
+                <button @click="selectRealChat(chat.id)">
+                  <span>{{ chat.chat_name }}</span>
+                  <small>{{ chat.selected ? (chat.sync_mode === 'all' ? '全部消息' : '重要消息') : '未监听' }}</small>
+                </button>
+              </div>
+              <p v-if="!realChats.length" class="real-empty">没有发现群聊。请确认飞书应用已启用机器人并加入目标群。</p>
+            </aside>
+
+            <div class="real-stream">
+              <template v-if="activeRealChat()">
+                <div class="real-section-head">
+                  <div>
+                    <b>{{ activeRealChat().chat_name }}</b>
+                    <a :href="realChatUrl(activeRealChat().chat_id)" target="_blank" rel="noopener noreferrer">在飞书打开 ↗</a>
+                  </div>
+                  <div class="real-sync-actions">
+                    <button class="btn" :disabled="realSyncing || !activeRealChat().selected" @click="syncReal(false)">
+                      {{ realSyncing ? '同步中…' : '同步最新消息' }}
+                    </button>
+                    <button v-if="activeRealChat().caught_up === false" class="btn mini-btn" :disabled="realSyncing" @click="syncReal(true)">加载更早</button>
+                  </div>
+                </div>
+                <div class="real-rules">
+                  <label>同步范围
+                    <select v-model="activeRealChat().sync_mode">
+                      <option value="important">仅重要消息（@、关键词、日程待办）</option>
+                      <option value="all">这个群的全部文本消息</option>
+                    </select>
+                  </label>
+                  <label>重要关键词
+                    <textarea v-model="realKeywordDraft" rows="2" maxlength="1200" placeholder="截止、评审、紧急"></textarea>
+                  </label>
+                  <button class="btn mini-btn" :disabled="realSaving" @click="saveRealChat">保存规则</button>
+                </div>
+                <div v-if="realSyncResult" class="real-sync-result">
+                  拉取 {{ realSyncResult.fetched }} 条 · 新入库 {{ realSyncResult.added }} 条
+                  <span v-if="realSyncResult.hasMore"> · 还可加载更早消息</span>
+                </div>
+                <p v-for="warning in realSyncResult?.warnings || []" :key="warning" class="real-warning">{{ warning }}</p>
+                <div v-for="message in realMessages" :key="message.id" class="real-message">
+                  <img v-if="message.sender_avatar_url" :src="message.sender_avatar_url" alt="">
+                  <span v-else class="real-avatar empty" aria-hidden="true"></span>
+                  <div class="real-message-body">
+                    <div class="real-message-meta">
+                      <b>{{ message.sender_name || message.sender_id || '系统消息' }}</b>
+                      <time>{{ realTime(message.created_at) }}</time>
+                      <span v-if="message.important" class="important-chip">重要</span>
+                    </div>
+                    <p>{{ message.body }}</p>
+                    <div v-if="message.links?.length" class="real-links">
+                      <a v-for="link in message.links" :key="link" :href="link" target="_blank" rel="noopener noreferrer">{{ link }}</a>
+                    </div>
+                  </div>
+                </div>
+                <p v-if="!realMessages.length" class="real-empty">还没有已同步消息。保存规则后点击「同步最新消息」。</p>
+              </template>
+              <p v-else class="real-empty">从左侧选择一个群聊查看真实消息。</p>
+            </div>
+          </div>
+        </template>
+      </template>
+      <p v-if="siteFeedback" class="oauth-feedback">{{ siteFeedback }}</p>
+    </section>
+
+    <template v-else>
 
     <section class="card privacy">
       <b>隐私红线</b>
-      <p>只有你在下面<b>手动勾选</b>的会话会被监听入库；没有勾选的群聊 / 文件夹，
-        聚光<b>不请求、不拉取、不存储</b>任何内容。凭据仅保存在本机数据库，接口永不回传原文。</p>
+      <p>{{ IS_DEMO
+        ? '公开演示只展示示例会话。每位用户自行填写并加密保存飞书应用凭据，连接真实账号后只有手动勾选的群聊会被读取；未勾选的群聊不请求、不拉取、不存储。真实消息按登录用户隔离，令牌加密保存。'
+        : '只有你在下面手动勾选的会话会被监听入库；没有勾选的群聊 / 文件夹，聚光不请求、不拉取、不存储任何内容。凭据仅保存在本机数据库，接口永不回传原文。' }}</p>
     </section>
 
     <div class="grid">
@@ -427,6 +766,7 @@ const feishuIdentity = () => feishuOauth.value.authorized
         </li>
       </ul>
     </section>
+    </template>
   </div>
 </template>
 
@@ -561,6 +901,91 @@ const feishuIdentity = () => feishuOauth.value.authorized
 .kw-feedback { color: var(--warn); font-size: var(--text-2xs); line-height: 1.5; }
 .kw-feedback.ok { color: var(--ok); }
 
+.mode-switch {
+  display: flex; align-items: center; gap: 6px; padding: 6px;
+  border: 1px solid var(--line); border-radius: 999px; background: var(--surface-2);
+  width: fit-content; max-width: 100%; flex-wrap: wrap;
+}
+.mode-switch button {
+  border: 0; border-radius: 999px; padding: 8px 16px; cursor: pointer;
+  background: transparent; color: var(--text-2); font: inherit; font-size: var(--text-sm);
+}
+.mode-switch button.on { background: var(--surface); color: var(--brand-strong); box-shadow: 0 2px 10px rgb(31 41 55 / 8%); }
+.mode-switch span { padding: 0 10px; color: var(--text-3); font-size: var(--text-2xs); }
+.real-panel { padding: var(--sp-5); }
+.real-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.real-eyebrow { color: var(--brand-strong); font-size: 10px; font-weight: 700; letter-spacing: .12em; }
+.real-head h2 { margin: 5px 0 0; font-family: var(--font-display); font-size: var(--text-xl); line-height: 1.3; }
+.real-head p { margin: 7px 0 0; color: var(--text-2); font-size: var(--text-sm); line-height: var(--leading-relaxed); }
+.real-login, .real-notice {
+  margin-top: var(--sp-4); padding: 18px; border: 1px solid var(--line);
+  border-left: 3px solid var(--brand); border-radius: 10px; background: var(--surface-2);
+}
+.real-login b, .real-notice b { font-size: var(--text-md); }
+.real-login p, .real-notice p { margin: 7px 0 12px; color: var(--text-2); font-size: var(--text-sm); line-height: var(--leading-relaxed); }
+.real-notice code { display: block; overflow-wrap: anywhere; color: var(--text-2); font-size: 11px; line-height: 1.6; }
+.real-app-config { margin-top: var(--sp-4); padding: 16px; border: 1px solid var(--line); border-left: 3px solid var(--brand); border-radius: 10px; background: var(--surface-2); }
+.real-app-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; }
+.real-app-heading b { font-size: var(--text-sm); line-height: 1.5; }
+.real-app-heading p { margin: 5px 0 0; color: var(--text-2); font-size: var(--text-xs); line-height: var(--leading-relaxed); }
+.real-app-form { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; margin-top: 14px; }
+.real-app-form .field { color: var(--text-2); font-size: var(--text-xs); line-height: 1.5; }
+.real-app-form input { width: 100%; height: 40px; padding: 0 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; font-size: var(--text-sm); }
+.real-app-form input:focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; }
+.real-app-actions { grid-column: 1 / -1; display: flex; gap: 8px; }
+.real-app-help { margin-top: 12px; color: var(--text-3); font-size: var(--text-xs); line-height: 1.7; }
+.real-app-help summary { width: fit-content; cursor: pointer; color: var(--text-2); }
+.real-app-help ol { margin: 10px 0; padding-left: 20px; }
+.real-app-help li + li { margin-top: 5px; }
+.real-app-help p { margin: 9px 0 4px; }
+.real-app-help code { display: block; overflow-wrap: anywhere; color: var(--text-2); font-size: 11px; }
+.real-account { display: flex; align-items: center; gap: 12px; margin-top: var(--sp-4); padding: 14px 16px; border-radius: 10px; background: var(--surface-2); }
+.real-account img, .real-avatar { width: 40px; height: 40px; border-radius: 50%; object-fit: cover; flex-shrink: 0; }
+.real-avatar { display: grid; place-items: center; background: var(--brand-weak); color: var(--brand-strong); font-weight: 700; }
+.real-account > div { display: flex; flex-direction: column; min-width: 0; }
+.real-account b { font-size: var(--text-sm); }
+.real-account small { color: var(--text-3); font-size: var(--text-2xs); }
+.real-account .btn { margin-left: auto; }
+.real-layout { display: grid; grid-template-columns: minmax(240px, 300px) minmax(0, 1fr); gap: var(--sp-4); margin-top: var(--sp-4); }
+.real-chats { border: 1px solid var(--line); border-radius: 10px; padding: 12px; max-height: 680px; overflow: auto; }
+.real-stream { min-width: 0; }
+.real-section-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
+.real-section-head b { font-size: var(--text-sm); }
+.real-section-head a { color: #2563eb; font-size: var(--text-2xs); text-decoration: underline; text-underline-offset: 3px; }
+.real-help { margin: 0 0 10px; color: var(--text-3); font-size: var(--text-2xs); line-height: 1.5; }
+.real-chat { display: flex; align-items: center; gap: 9px; border-radius: 8px; padding: 7px; }
+.real-chat.on { background: var(--brand-weak); }
+.real-chat input { accent-color: var(--brand); flex-shrink: 0; }
+.real-chat button { display: flex; flex: 1; flex-direction: column; min-width: 0; border: 0; background: transparent; color: var(--text); text-align: left; cursor: pointer; font: inherit; }
+.real-chat button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-sm); }
+.real-chat button small { margin-top: 2px; color: var(--text-3); font-size: var(--text-2xs); }
+.real-sync-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.real-rules { display: grid; grid-template-columns: minmax(180px, 1fr) minmax(180px, 1.4fr) auto; align-items: end; gap: 10px; margin: 12px 0; padding: 12px; border-radius: 10px; background: var(--surface-2); }
+.real-rules label { display: flex; flex-direction: column; gap: 6px; color: var(--text-2); font-size: var(--text-xs); }
+.real-rules select, .real-rules textarea { width: 100%; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; background: var(--surface); color: var(--text); font: inherit; font-size: var(--text-sm); }
+.real-rules textarea { resize: vertical; line-height: 1.5; }
+.real-sync-result { margin: 8px 0; color: var(--ok); font-size: var(--text-xs); }
+.real-warning { margin: 7px 0; color: var(--warn); font-size: var(--text-xs); line-height: 1.5; }
+.real-message { display: flex; align-items: flex-start; gap: 10px; padding: 13px 4px; border-bottom: 1px solid var(--line); }
+.real-message img, .real-message .real-avatar { width: 32px; height: 32px; }
+.real-avatar.empty { background: var(--surface-2); border: 1px solid var(--line); }
+.real-message-body { min-width: 0; flex: 1; }
+.real-message-meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.real-message-meta b { font-size: var(--text-sm); }
+.real-message-meta time { padding: 2px 8px; border-radius: 999px; background: var(--surface-2); color: var(--text-3); font-size: 10px; }
+.important-chip { padding: 2px 7px; border-radius: 999px; background: var(--brand-weak); color: var(--brand-strong); font-size: 10px; }
+.real-message-body p { margin: 7px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text); font-size: var(--text-sm); line-height: 1.75; }
+.real-links { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; }
+.real-links a { color: #2563eb; font-size: var(--text-xs); text-decoration: underline; text-underline-offset: 3px; overflow-wrap: anywhere; }
+.real-empty { padding: 18px 4px; color: var(--text-3); font-size: var(--text-sm); line-height: 1.6; }
+
+@media (max-width: 960px) {
+  .real-app-form { grid-template-columns: 1fr; }
+  .real-app-actions { grid-column: auto; }
+  .real-layout { grid-template-columns: 1fr; }
+  .real-chats { max-height: 260px; }
+  .real-rules { grid-template-columns: 1fr; }
+}
 @media (max-width: 768px) {
   .grid { grid-template-columns: 1fr; }
   .blk-hd, .sec-hd { align-items: flex-start; flex-direction: column; gap: 4px; }
