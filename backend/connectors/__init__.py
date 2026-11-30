@@ -59,7 +59,7 @@ CATALOG = {
     },
     "qq": {
         "name": "QQ", "kind": "local", "ready": False,
-        "desc": "暂缓：无官方个人 API，安全接入路线不成熟，仅保留接口位。",
+        "desc": "官方导出导入：支持 QQ 客户端导出的 .txt / .mht 文件，仅在本机解析并入库；不接入第三方协议、不读取数据库密钥。",
         "fields": [], "module": None,
     },
     "dingtalk": {

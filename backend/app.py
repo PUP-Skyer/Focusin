@@ -3,6 +3,7 @@
 
 启动：python -m uvicorn app:app --host 127.0.0.1 --port 8765
 """
+import asyncio
 import datetime
 import json
 import secrets
@@ -22,6 +23,7 @@ import dataset
 import feishu_oauth
 import ingest
 import llm
+import qq_export
 import triage
 import uploads
 import workspace
@@ -642,6 +644,27 @@ def subscriptions():
 @app.get("/api/email-accounts")
 def email_accounts():
     return connectors.email_accounts()
+
+
+QQ_EXPORT_MAX_BYTES = 50 * 1024 * 1024
+
+
+@app.post("/api/connectors/qq/import")
+async def import_qq_export(file: UploadFile = File(...)):
+    data = await file.read(QQ_EXPORT_MAX_BYTES + 1)
+    if not data:
+        raise HTTPException(status_code=400, detail="请选择 QQ 官方导出的 TXT 或 MHT 文件")
+    if len(data) > QQ_EXPORT_MAX_BYTES:
+        raise HTTPException(status_code=400, detail="文件超过 50 MiB，请拆分后再导入")
+    try:
+        return await asyncio.to_thread(qq_export.import_export, file.filename or "qq-export", data)
+    except qq_export.QQExportError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(
+            status_code=500,
+            detail="导入失败：解析或写入该导出文件时出现未预期的错误，"
+                   "请重新从 QQ 导出一份聊天记录后再试") from exc
 
 
 @app.post("/api/connectors/{key}/sync")
