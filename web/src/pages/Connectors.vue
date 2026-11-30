@@ -1,6 +1,7 @@
 <script setup>
 import { onMounted, ref } from 'vue'
 import { get, post, notifyConversationsChanged } from '../api.js'
+import { MAX_QQ_EXPORT_SIZE, isQqExportFile, qqExportRejection, qqImportFeedback, uploadQqExport } from '../qq-import-view.js'
 
 const list = ref([])
 const form = ref({})
@@ -18,6 +19,9 @@ const keywordFeedback = ref({})
 const feishuOauth = ref({ authorized: false, configured: false, user: null })
 const oauthStarting = ref(false)
 const oauthFeedback = ref('')
+const qqExportFile = ref(null)
+const qqImporting = ref(false)
+const qqFeedback = ref(null)
 
 const formKey = (c, aid = selectedAccount.value[c.key]) =>
   c.key === 'email' ? `${c.key}:${aid || 'new'}` : c.key
@@ -98,6 +102,36 @@ onMounted(async () => {
 
 function open(c) {
   openKey.value = openKey.value === c.key ? '' : c.key
+}
+
+const QQ_EXPORT_REJECTION = {
+  extension: '请选择 .txt 或 .mht 格式的 QQ 官方导出文件',
+  size: `单个导出文件不能超过 ${MAX_QQ_EXPORT_SIZE / 1024 / 1024} MiB，请重新导出后再选`
+}
+
+function selectQqExport(event) {
+  const input = event.target
+  const file = input.files?.[0] || null
+  input.value = ''
+  qqExportFile.value = file
+  const message = QQ_EXPORT_REJECTION[qqExportRejection(file)] || ''
+  qqFeedback.value = message ? { message, error: true } : null
+}
+
+async function importQqExport() {
+  if (qqImporting.value || !isQqExportFile(qqExportFile.value)) return
+  qqImporting.value = true
+  qqFeedback.value = { message: '导入中…', error: false }
+  try {
+    const result = await uploadQqExport(qqExportFile.value)
+    qqExportFile.value = null
+    qqFeedback.value = { message: qqImportFeedback(result), error: false }
+    notifyConversationsChanged()
+  } catch (error) {
+    qqFeedback.value = { message: error.message || '导入失败，请重试', error: true }
+  } finally {
+    qqImporting.value = false
+  }
 }
 
 async function saveCred(c) {
@@ -255,7 +289,28 @@ const feishuIdentity = () => feishuOauth.value.authorized
         </header>
         <p class="desc">{{ c.desc }}</p>
 
-        <div v-if="openKey === c.key && c.ready" class="body">
+        <div v-if="openKey === c.key && (c.ready || c.key === 'qq')" class="body">
+          <div v-if="c.key === 'qq'" class="qq-import">
+            <div class="safe-note">
+              <b>本地官方导出导入</b>
+              <p>仅在本机处理你从 QQ 官方客户端手动导出的 .txt / .mht 聊天记录，不会连接实时 QQ。
+                不支持 .bak 文件、读取实时 QQ 或访问 QQ 数据库；文件不会上传到聚光云端。</p>
+            </div>
+            <div class="field">
+              <label for="qq-export-file">QQ 官方聊天记录导出文件</label>
+              <input id="qq-export-file" class="qq-import-file" type="file" accept=".txt,.mht"
+                :disabled="qqImporting" @change="selectQqExport">
+              <span v-if="isQqExportFile(qqExportFile)" class="hint qq-import-staged">已选择 {{ qqExportFile.name }}</span>
+              <em class="hint">支持 .txt 或 .mht，最大 50 MiB</em>
+            </div>
+            <div class="acts">
+              <button class="btn btn-primary" :disabled="qqImporting || !isQqExportFile(qqExportFile)"
+                @click="importQqExport">{{ qqImporting ? '导入中…' : '导入聊天记录' }}</button>
+            </div>
+            <p class="qq-import-feedback" :class="{ err: qqFeedback?.error }"
+              :role="qqFeedback?.error ? 'alert' : 'status'" aria-atomic="true">{{ qqFeedback?.message || '' }}</p>
+          </div>
+          <template v-else>
           <div v-if="c.key === 'email'" class="account-switcher">
             <button v-for="a in c.accounts" :key="a.account_key"
               :class="{ on: selectedAccount[c.key] === a.account_key }"
@@ -378,6 +433,7 @@ const feishuIdentity = () => feishuOauth.value.authorized
               </div>
             </div>
           </template>
+          </template>
         </div>
       </section>
     </div>
@@ -490,6 +546,20 @@ const feishuIdentity = () => feishuOauth.value.authorized
   padding: 0 12px; background: var(--surface-2); font-size: var(--text-base); line-height: 1.3;
 }
 .field input:focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; }
+.qq-import-file { font-size: var(--text-xs); color: var(--text-2); }
+.qq-import-file::file-selector-button {
+  margin-right: 10px; padding: 7px 10px; border: 1px solid var(--line); border-radius: 6px;
+  background: var(--surface); color: var(--text); font: inherit; cursor: pointer;
+}
+.qq-import-file:focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; }
+.qq-import-file:disabled { cursor: not-allowed; opacity: 0.6; }
+.qq-import-file::file-selector-button:disabled { cursor: not-allowed; opacity: 0.6; }
+.qq-import-staged {
+  align-self: flex-start; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-2);
+}
+.qq-import-feedback { margin: 0; color: var(--ok); font-size: var(--text-xs); line-height: var(--leading-snug); }
+.qq-import-feedback.err { color: var(--warn); }
 .check-field { display: grid; grid-template-columns: 18px minmax(0, 1fr); align-items: start; column-gap: 8px; }
 .check-field label { grid-column: 2; grid-row: 1; line-height: 1.5; cursor: pointer; }
 .check-field input { grid-column: 1; grid-row: 1; width: 16px; height: 16px; margin: 1px 0 0; accent-color: var(--brand); }

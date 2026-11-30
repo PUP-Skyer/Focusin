@@ -81,6 +81,23 @@ export async function uploadChatFiles(sessionId, files) {
   return res.json()
 }
 
+export async function uploadQqExport(file) {
+  const form = new FormData()
+  form.append('file', file)
+  let res
+  try {
+    res = await fetch('/api/connectors/qq/import', { method: 'POST', body: form })
+  } catch {
+    throw new Error('导入连接中断，请确认本地服务仍在运行后重试')
+  }
+  if (!res.ok) {
+    let detail = ''
+    try { detail = (await res.json()).detail || '' } catch {}
+    throw new Error(detail || `${res.status} 导入失败`)
+  }
+  return res.json()
+}
+
 export const deleteChatUploads = (sessionId, ids) => post('/chat/uploads/delete', { session_id: sessionId, ids })
 
 export const GROUP_LABEL = { todo: '待办', schedule: '日程', notice: '通知', important: '重要', chatter: '闲聊' }
