@@ -5,12 +5,12 @@ from pathlib import Path
 import requests
 
 import db
+import doc_parser
+import rag
 
 MAX_DOCUMENT_SIZE = 200000
-TEXT_EXTENSIONS = {
-    ".md", ".txt", ".json", ".csv", ".log", ".yaml", ".yml", ".xml", ".html", ".htm",
-    ".py", ".js", ".ts", ".tsx", ".vue", ".java", ".go", ".rs", ".sql", ".toml", ".ini",
-}
+TEXT_EXTENSIONS = doc_parser.TEXT_EXTENSIONS
+LOCAL_EXTENSIONS = doc_parser.SUPPORTED_EXTENSIONS
 IGNORED_DIRECTORIES = {
     ".git", ".idea", ".vscode", ".venv", "venv", "node_modules", "__pycache__", "dist", "build",
 }
@@ -51,7 +51,7 @@ def add_source(kind, name, path=""):
     source_id = db.insert("INSERT INTO knowledge_sources(kind,name,config_json,active,created_at) "
                           "VALUES(?,?,?,1,?)", (kind, name, json.dumps(config), db.now_iso()))
     if kind in ("obsidian", "local"):
-        count = _sync_directory(source_id, {".md"} if kind == "obsidian" else TEXT_EXTENSIONS,
+        count = _sync_directory(source_id, {".md"} if kind == "obsidian" else LOCAL_EXTENSIONS,
                                 "markdown" if kind == "obsidian" else "text")
         return {**db.q("SELECT * FROM knowledge_sources WHERE id=?", (source_id,))[0], "count": count}
     return db.q("SELECT * FROM knowledge_sources WHERE id=?", (source_id,))[0]
@@ -72,9 +72,18 @@ def _sync_directory(source_id, extensions, item_kind):
                 continue
             path = Path(current) / filename
             try:
-                if path.is_symlink() or not path.is_file() or path.stat().st_size > MAX_DOCUMENT_SIZE:
+                if path.is_symlink() or not path.is_file():
                     continue
-                content = path.read_text(encoding="utf-8-sig", errors="replace")[:MAX_DOCUMENT_SIZE]
+                size_limit = doc_parser.MAX_DOCUMENT_BYTES if doc_parser.is_document(path) else MAX_DOCUMENT_SIZE
+                if path.stat().st_size > size_limit:
+                    continue
+                if doc_parser.is_document(path):
+                    parsed = doc_parser.extract_text(path, max_chars=MAX_DOCUMENT_SIZE)
+                    if not parsed["ok"] or not parsed["text"]:
+                        continue
+                    content = parsed["text"]
+                else:
+                    content = path.read_text(encoding="utf-8-sig", errors="replace")[:MAX_DOCUMENT_SIZE]
             except OSError:
                 continue
             relative = path.relative_to(root).as_posix()
@@ -83,7 +92,11 @@ def _sync_directory(source_id, extensions, item_kind):
                 break
         if len(indexed) >= 500:
             break
+    old_ids = [r["id"] for r in db.q("SELECT id FROM knowledge_items WHERE source_id=?", (source_id,))]
+    for oid in old_ids:
+        rag.delete_source("knowledge_item", oid)
     db.ex("DELETE FROM knowledge_items WHERE source_id=?", (source_id,))
+    source_name = row.get("name") or "本地知识库"
     for relative, content in indexed:
         title = Path(relative).stem
         first_line = next((line.strip().lstrip("#").strip() for line in content.splitlines() if line.strip()), "")
@@ -93,6 +106,11 @@ def _sync_directory(source_id, extensions, item_kind):
               "VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(source_id,external_id) DO UPDATE SET "
               "title=excluded.title,path=excluded.path,content=excluded.content,updated_at=excluded.updated_at",
               (source_id, relative, relative.rpartition("/")[0], title, relative, content, item_kind, db.now_iso()))
+    for item in db.q("SELECT * FROM knowledge_items WHERE source_id=?", (source_id,)):
+        try:
+            rag.index_knowledge_item(item, source_name=source_name)
+        except Exception:  # noqa: BLE001
+            pass
     db.ex("UPDATE knowledge_sources SET last_synced_at=?,last_error='' WHERE id=?", (db.now_iso(), source_id))
     return len(indexed)
 
@@ -197,9 +215,19 @@ def sync_ima(source_id, query=""):
                 cursor = str(payload.get("next_cursor") or "")
                 if payload.get("is_end") or not cursor or len(indexed) >= 500:
                     break
+    old_ids = [r["id"] for r in db.q("SELECT id FROM knowledge_items WHERE source_id=?", (source_id,))]
+    for oid in old_ids:
+        rag.delete_source("knowledge_item", oid)
     db.ex("DELETE FROM knowledge_items WHERE source_id=?", (source_id,))
     for values in indexed:
         _store_ima(source_id, *values)
+    src_row = db.q("SELECT name FROM knowledge_sources WHERE id=?", (source_id,))
+    source_name = src_row[0]["name"] if src_row else "Ima"
+    for item in db.q("SELECT * FROM knowledge_items WHERE source_id=?", (source_id,)):
+        try:
+            rag.index_knowledge_item(item, source_name=source_name)
+        except Exception:  # noqa: BLE001
+            pass
     db.ex("UPDATE knowledge_sources SET last_synced_at=?,last_error='' WHERE id=?", (db.now_iso(), source_id))
     return len(indexed)
 
@@ -212,7 +240,7 @@ def sync(source_id):
         if row[0]["kind"] == "obsidian":
             count = _sync_obsidian(source_id)
         elif row[0]["kind"] == "local":
-            count = _sync_directory(source_id, TEXT_EXTENSIONS, "text")
+            count = _sync_directory(source_id, LOCAL_EXTENSIONS, "text")
         else:
             count = sync_ima(source_id)
         return {"ok": True, "count": count}
@@ -225,6 +253,8 @@ def sync(source_id):
 
 
 def remove(source_id):
+    for row in db.q("SELECT id FROM knowledge_items WHERE source_id=?", (source_id,)):
+        rag.delete_source("knowledge_item", row["id"])
     db.ex("DELETE FROM knowledge_items WHERE source_id=?", (source_id,))
     db.ex("DELETE FROM knowledge_sources WHERE id=?", (source_id,))
 

@@ -2,6 +2,7 @@ import os
 from pathlib import Path
 
 import db
+import doc_parser
 
 SENSITIVE_DIRS = {".ssh", ".aws", ".azure", ".gnupg", ".kube"}
 SENSITIVE_FILES = {"id_rsa", "id_dsa", "id_ecdsa", "id_ed25519", "credentials", "credentials.json"}
@@ -119,6 +120,15 @@ def read_text(workspace_id, path):
     row, target = resolve_target(workspace_id, path)
     if not target.exists() or not target.is_file():
         raise ValueError("文件不存在")
+    if doc_parser.is_document(target):
+        if target.stat().st_size > doc_parser.MAX_DOCUMENT_BYTES:
+            raise ValueError("文档超过 20MB，请指定更小的文件")
+        parsed = doc_parser.extract_text(target, max_chars=200000)
+        if not parsed["ok"]:
+            raise ValueError(parsed["error"])
+        return {"workspace": row["name"], "path": str(target),
+                "kind": parsed["kind"], "meta": parsed["meta"],
+                "content": parsed["text"]}
     if target.stat().st_size > 512 * 1024:
         raise ValueError("文件超过 512KB，请指定更小的文件")
     return {"workspace": row["name"], "path": str(target),

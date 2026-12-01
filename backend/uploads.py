@@ -6,15 +6,16 @@ import uuid
 from pathlib import Path
 
 import db
+import doc_parser
+import rag
 
 BASE = Path(os.environ.get("FOCUSIN_UPLOADS") or Path(__file__).resolve().parent / "uploads")
 MAX_FILE_SIZE = 20 * 1024 * 1024
 MAX_TOTAL_SIZE = 100 * 1024 * 1024
 MAX_FILES = 200
-TEXT_EXTENSIONS = {
-    ".txt", ".md", ".py", ".js", ".ts", ".tsx", ".vue", ".json", ".csv",
-    ".yaml", ".yml", ".toml", ".xml", ".html", ".css", ".log", ".ini", ".cfg"
-}
+TEXT_EXTENSIONS = doc_parser.TEXT_EXTENSIONS
+DOCUMENT_EXTENSIONS = doc_parser.DOCUMENT_EXTENSIONS
+SUPPORTED_EXTENSIONS = doc_parser.SUPPORTED_EXTENSIONS
 SENSITIVE_NAMES = {".env", "id_rsa", "id_dsa", "id_ecdsa", "id_ed25519"}
 SENSITIVE_SUFFIXES = {".pem", ".key", ".pfx", ".p12"}
 
@@ -75,7 +76,12 @@ def save_uploads(session_id, files):
               "VALUES(?,?,?,?,?,?,?,?,?)",
               (session_id, relative[-1], "/".join(relative), mime, size, storage_key,
                kind, group_key, db.now_iso()))
-        records.append(db.q("SELECT * FROM chat_attachments WHERE storage_key=?", (storage_key,))[0])
+        record = db.q("SELECT * FROM chat_attachments WHERE storage_key=?", (storage_key,))[0]
+        try:
+            rag.index_chat_attachment(record, target)
+        except Exception:  # noqa: BLE001
+            pass
+        records.append(record)
 
     if len(files) > MAX_FILES:
         skipped += len(files) - MAX_FILES
@@ -109,10 +115,17 @@ def read_attachment_text(attachment_id, session_id, limit=4000):
     if not row:
         return "附件不存在或不属于当前会话。"
     path = _storage_path(row["storage_key"])
-    if path.suffix.lower() not in TEXT_EXTENSIONS or row["size"] > 1024 * 1024:
-        return f"已找到附件 {row['name']}（{row['size']} 字节），当前仅支持文本类文件内容读取。"
-    text = path.read_text(encoding="utf-8", errors="replace")
-    return text[:limit]
+    if not doc_parser.is_supported(path):
+        return f"已找到附件 {row['name']}（{row['size']} 字节），当前支持文本/代码、PDF、Word (.docx) 与 Excel (.xlsx) 内容读取。"
+    parsed = doc_parser.extract_text(path, max_chars=max(limit, 4000))
+    if not parsed["ok"]:
+        return f"附件 {row['name']} 解析失败：{parsed['error']}"
+    text = parsed["text"]
+    if not text:
+        return f"附件 {row['name']} 中未提取到文本内容。"
+    if len(text) > limit:
+        return text[:limit] + "\n…（内容较长已截断，可按关键词检索或分段阅读）"
+    return text
 
 
 def build_context(attachment_ids, session_id, total_limit=12000):
@@ -126,7 +139,7 @@ def build_context(attachment_ids, session_id, total_limit=12000):
         if row["id"] not in wanted:
             continue
         header = f"附件：{row['relative_path']}（{row['mime']}，{row['size']} 字节）"
-        if row["size"] <= 1024 * 1024 and Path(row["name"]).suffix.lower() in TEXT_EXTENSIONS:
+        if doc_parser.is_supported(row["name"]):
             content = read_attachment_text(row["id"], session_id, 4000)
             body = f"{header}\n{content}"
         else:
@@ -149,6 +162,10 @@ def delete_attachments(attachment_ids, session_id):
         try:
             _storage_path(row["storage_key"]).unlink(missing_ok=True)
         except OSError:
+            pass
+        try:
+            rag.delete_source("chat_attachment", row["id"])
+        except Exception:  # noqa: BLE001
             pass
         db.ex("DELETE FROM chat_attachments WHERE id=?", (row["id"],))
         deleted += 1

@@ -3,7 +3,7 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import {
   get, post, GROUP_LABEL, GROUP_CLASS, groupConversations,
   conversationGroupKey, notifyConversationsChanged, messageSource, openMessageSource,
-  senderDisplayName, senderInitial
+  senderDisplayName, senderInitial, conversationSummary, refreshConversationSummary
 } from '../api.js'
 import ChannelIcon from '../components/ChannelIcon.vue'
 import MessageArticle from '../components/MessageArticle.vue'
@@ -21,6 +21,9 @@ const newIds = ref(new Set())
 const reading = ref(null)
 const aliasTarget = ref(null)
 const sourceNotice = ref('')
+const summary = ref(null)
+const summaryLoading = ref(false)
+const summaryError = ref('')
 let sourceNoticeTimer
 
 function sourceTitle(m) {
@@ -56,6 +59,30 @@ async function loadPane() {
   pane.value = await get(`/messages?${params}`)
 }
 
+async function loadSummary(force = false) {
+  if (!sel.value?.channel || !sel.value?.conv) return
+  summaryLoading.value = true
+  summaryError.value = ''
+  try {
+    summary.value = force
+      ? await refreshConversationSummary({
+        channel: sel.value.channel,
+        conv: sel.value.conv,
+        account: sel.value.account || '',
+        force: true
+      })
+      : await conversationSummary({
+        channel: sel.value.channel,
+        conv: sel.value.conv,
+        account: sel.value.account || ''
+      })
+  } catch (err) {
+    summaryError.value = err?.message || '会话摘要生成失败'
+  } finally {
+    summaryLoading.value = false
+  }
+}
+
 async function select(c) {
   const match = convs.value.find(x => x.channel_key === c.channel && x.conv_key === c.conv
     && (x.account_key || '') === (c.account || ''))
@@ -65,6 +92,8 @@ async function select(c) {
   sel.value = c
   showChatter.value = false
   reading.value = null
+  summary.value = null
+  summaryError.value = ''
   await loadPane()
 }
 
@@ -281,12 +310,36 @@ onUnmounted(() => {
         </div>
 
         <div class="list-toolbar">
-          <button v-if="chatterCount" class="btn mini-btn" type="button" @click="showChatter = !showChatter">
-            {{ showChatter ? '折叠闲聊' : `展开闲聊（${chatterCount} 条）` }}
-          </button>
-          <span v-else class="toolbar-note">按时间倒序排列</span>
+          <div class="toolbar-actions">
+            <button v-if="chatterCount" class="btn mini-btn" type="button" @click="showChatter = !showChatter">
+              {{ showChatter ? '折叠闲聊' : `展开闲聊（${chatterCount} 条）` }}
+            </button>
+            <span v-else class="toolbar-note">按时间倒序排列</span>
+            <button v-if="sel.conv" class="btn mini-btn" type="button" :disabled="summaryLoading"
+              @click="loadSummary(Boolean(summary))">
+              {{ summaryLoading ? '摘要生成中…' : (summary ? '刷新会话摘要' : '生成会话摘要') }}
+            </button>
+          </div>
           <span class="toolbar-count">{{ groupedMessages.length }} 天</span>
         </div>
+
+        <section v-if="summary || summaryError" class="conv-summary">
+          <p v-if="summaryError" class="summary-err">{{ summaryError }}</p>
+          <template v-else-if="summary">
+            <header class="summary-hd">
+              <b>会话摘要</b>
+              <span class="summary-badge">{{ summary.mode === 'llm' ? 'LLM 摘要' : '规则摘要' }}</span>
+              <span class="summary-meta">{{ summary.message_count }} 条消息 · {{ summary.updated_at }}</span>
+            </header>
+            <p class="summary-text">{{ summary.summary }}</p>
+            <ul v-if="summary.key_points?.length" class="summary-list">
+              <li v-for="(pt, idx) in summary.key_points" :key="idx">{{ pt }}</li>
+            </ul>
+            <div v-if="summary.action_items?.length" class="summary-actions">
+              <b>待跟进：</b>{{ summary.action_items.join('；') }}
+            </div>
+          </template>
+        </section>
 
         <p v-if="sourceNotice" class="source-notice" role="status">{{ sourceNotice }}</p>
 
@@ -324,7 +377,8 @@ onUnmounted(() => {
                 <span v-if="m.attachments?.length" class="row-attachment" title="包含附件">
                   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m21.4 11.6-8.9 8.9a6 6 0 0 1-8.5-8.5l9.6-9.6a4 4 0 0 1 5.7 5.7l-9.6 9.6a2 2 0 0 1-2.8-2.8l8.9-8.9" /></svg>
                 </span>
-                <span v-if="m.grp !== 'chatter'" :class="['grp-dot', GROUP_CLASS[m.grp]]" :title="GROUP_LABEL[m.grp]"></span>
+                <span v-if="m.grp !== 'chatter'" :class="['grp-dot', GROUP_CLASS[m.grp]]"
+                  :title="m.triage_reason ? `${GROUP_LABEL[m.grp]}（${m.triage_status === 'llm' ? 'LLM' : '规则'}）：${m.triage_reason}` : GROUP_LABEL[m.grp]"></span>
               </span>
 
               <button class="row-source" type="button" @click.stop="openSource(m)">原平台 ↗</button>
@@ -460,6 +514,23 @@ onUnmounted(() => {
   box-shadow: var(--shadow-1);
 }
 .reader-close:hover { border-color: var(--brand); color: var(--brand-strong); }
+
+.toolbar-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.conv-summary {
+  margin: 0 18px 12px; padding: 12px 14px; border-radius: 10px;
+  background: var(--surface-2); border: 1px solid var(--line); font-size: var(--text-xs);
+}
+.summary-hd { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+.summary-hd b { font-size: var(--text-sm); color: var(--text); }
+.summary-badge {
+  padding: 1px 7px; border-radius: 999px; font-size: var(--text-2xs);
+  background: var(--brand-weak); color: var(--brand-strong);
+}
+.summary-meta { margin-left: auto; color: var(--text-3); font-size: var(--text-2xs); }
+.summary-text { margin: 0 0 6px; color: var(--text); line-height: 1.55; }
+.summary-list { margin: 0 0 6px; padding-left: 16px; color: var(--text-2); line-height: 1.5; }
+.summary-actions { color: var(--text-2); line-height: 1.5; }
+.summary-err { margin: 0; color: var(--danger, #c62828); }
 
 @media (max-width: 1024px) {
   .message-row { grid-template-columns: 160px minmax(0, 1fr) 68px; grid-template-areas: "sender content meta" "sender source source"; gap: 4px 12px; }

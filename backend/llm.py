@@ -1,10 +1,12 @@
 # -*- coding: utf-8 -*-
 """LLM 网关：OpenAI 兼容 API，流式输出；未配置 Key 时返回不可用，Agent 走规则兜底。"""
 import json
+import re
 import time
 
 import requests
 
+import db
 import providers
 
 
@@ -156,3 +158,93 @@ def run(messages, tools=None, on_delta=None, model=None, reasoning_effort="", on
         metrics["duration_ms"] = max(0, round((time.monotonic() - started) * 1000))
         if on_metrics:
             on_metrics(metrics)
+
+
+def _extract_json_object(text):
+    raw = str(text or "").strip()
+    if not raw:
+        raise ValueError("LLM 返回内容为空")
+    fenced = re.search(r"```(?:json)?\s*([\s\S]*?)```", raw, flags=re.I)
+    if fenced:
+        raw = fenced.group(1).strip()
+    try:
+        parsed = json.loads(raw)
+        if isinstance(parsed, dict):
+            return parsed
+    except json.JSONDecodeError:
+        pass
+    start = raw.find("{")
+    end = raw.rfind("}")
+    if start >= 0 and end > start:
+        parsed = json.loads(raw[start:end + 1])
+        if isinstance(parsed, dict):
+            return parsed
+    raise ValueError("无法从 LLM 响应中解析 JSON 对象")
+
+
+def complete_json(messages, model=None, temperature=0.1, max_tokens=800, timeout=(8, 35)):
+    """非流式结构化 JSON 对话调用；自动兼容不支持 response_format 的 OpenAI 兼容接口。"""
+    c = config(model)
+    if not (c["base_url"] and c["api_key"] and c["model"]):
+        raise RuntimeError("未配置可用的 LLM 服务")
+    url = c["base_url"].rstrip("/") + "/chat/completions"
+    headers = {"Authorization": f"Bearer {c['api_key']}"}
+    payload = {
+        "model": c["model"],
+        "messages": messages,
+        "stream": False,
+        "temperature": temperature,
+        "max_tokens": max_tokens,
+        "response_format": {"type": "json_object"},
+    }
+    try:
+        resp = requests.post(url, headers=headers, json=payload, timeout=timeout)
+        resp.raise_for_status()
+    except requests.HTTPError as exc:
+        response = exc.response
+        if response is not None and response.status_code == 400 and "response_format" in payload:
+            payload.pop("response_format", None)
+            resp = requests.post(url, headers=headers, json=payload, timeout=timeout)
+            resp.raise_for_status()
+        else:
+            raise
+    data = resp.json()
+    content = data["choices"][0]["message"].get("content", "")
+    return _extract_json_object(content)
+
+
+def embedding_config(model=None):
+    """解析向量模型配置：优先读取显式设置的 embedding_model，未设置则默认不强制远端调用。"""
+    c = config()
+    emb_model = (model or db.get_setting("embedding_model", "") or "").strip()
+    emb_base_url = (db.get_setting("embedding_base_url", "") or c["base_url"] or "").strip()
+    emb_api_key = (db.get_setting("embedding_api_key", "") or c["api_key"] or "").strip()
+    return {"base_url": emb_base_url, "api_key": emb_api_key, "model": emb_model}
+
+
+def embedding_available(model=None):
+    c = embedding_config(model)
+    return bool(c["base_url"] and c["api_key"] and c["model"])
+
+
+def embed(texts, model=None, timeout=(8, 25)):
+    """调用 OpenAI 兼容 /embeddings 接口，返回 float 向量列表。"""
+    items = [str(t or "")[:6000] for t in texts]
+    if not items:
+        return []
+    c = embedding_config(model)
+    if not (c["base_url"] and c["api_key"] and c["model"]):
+        raise RuntimeError("未配置远端 Embedding 模型")
+    resp = requests.post(
+        c["base_url"].rstrip("/") + "/embeddings",
+        headers={"Authorization": f"Bearer {c['api_key']}"},
+        json={"model": c["model"], "input": items},
+        timeout=timeout,
+    )
+    resp.raise_for_status()
+    payload = resp.json()
+    rows = sorted(payload.get("data") or [], key=lambda item: item.get("index", 0))
+    vectors = [row.get("embedding") for row in rows if isinstance(row.get("embedding"), list)]
+    if len(vectors) != len(items):
+        raise ValueError("Embedding 接口返回的向量数量不匹配")
+    return vectors

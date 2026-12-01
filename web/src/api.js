@@ -107,6 +107,21 @@ export const browseWorkspace = (id, path = '.') => get(`/workspaces/${encodeURIC
 export const readWorkspaceFile = (id, path) => get(`/workspaces/${encodeURIComponent(id)}/read?path=${encodeURIComponent(path)}`)
 export const listConnectors = () => get('/connectors')
 export const listSubscriptions = () => get('/subscriptions')
+export const conversationSummary = ({ channel, conv, account = '', force = false }) => {
+  const params = new URLSearchParams({ channel, conv })
+  if (account) params.set('account', account)
+  if (force) params.set('force', 'true')
+  return get(`/conversations/summary?${params}`)
+}
+export const refreshConversationSummary = (body) => post('/conversations/summary', body)
+export const runTriage = (body = {}) => post('/triage/run', body)
+export const triageStatus = () => get('/triage/status')
+export const ragSearch = (params = {}) => {
+  const query = new URLSearchParams(Object.entries(params).filter(([, value]) => value !== '' && value != null))
+  return get(`/rag/search?${query}`)
+}
+export const ragStats = () => get('/rag/stats')
+export const ragReindex = (force = false) => post('/rag/reindex', { force })
 
 export async function siteRequest(path, opts = {}) {
   const res = await fetch(`/functions/v1/app/api/site${path}`, {

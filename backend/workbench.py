@@ -4,6 +4,7 @@ import json
 import db
 import external_apps
 import observability
+import rag
 import skills
 
 SUBSCRIBED_MESSAGES = """EXISTS(SELECT 1 FROM subscriptions s WHERE s.active=1
@@ -290,6 +291,15 @@ def search_knowledge(query, limit=20):
     if not query:
         return []
     limit = max(1, min(limit, 50))
+    hits = rag.search_knowledge(query, limit=limit)
+    if hits:
+        return hits
+    # 若存在尚未进入 RAG 索引的记录，增量同步后再检索一次
+    rag.sync_all(force=False)
+    hits = rag.search_knowledge(query, limit=limit)
+    if hits:
+        return hits
+    # 极端短词/符号兜底
     pattern = "%" + query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
     local = db.q("SELECT id,title,source,created_at,substr(content,1,360) excerpt,'document' kind "
                  "FROM knowledge_docs WHERE title LIKE ? ESCAPE '\\' OR content LIKE ? ESCAPE '\\' "

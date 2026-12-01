@@ -35,6 +35,7 @@ import knowledge
 import llm
 import observability
 import providers
+import rag
 import skills
 import triage
 import uploads
@@ -76,6 +77,12 @@ def _startup():
     ingest.repair_encoded_schedule_titles()
     if not db.q("SELECT 1 FROM messages LIMIT 1"):
         dataset.seed()
+    triage.start_worker()
+    threading.Thread(
+        target=lambda: rag.sync_all(force=False, uploads_base=uploads.BASE),
+        name="focusin-rag-warmup",
+        daemon=True,
+    ).start()
     _automation_stop.clear()
     if not _automation_thread or not _automation_thread.is_alive():
         _automation_thread = threading.Thread(target=_automation_loop, name="focusin-automations", daemon=True)
@@ -85,6 +92,7 @@ def _startup():
 @app.on_event("shutdown")
 def _shutdown():
     _automation_stop.set()
+    triage.stop_worker()
 
 
 def _today():
@@ -209,10 +217,97 @@ def messages(channel: str = "", conv: str = "", account: str = ""):
             r["links"] = json.loads(r.get("links") or "[]")
         except (TypeError, ValueError):
             r["links"] = []
+        try:
+            r["triage_meta"] = json.loads(r.get("triage_meta") or "{}")
+        except (TypeError, ValueError):
+            r["triage_meta"] = {}
         r["attachments"] = attachments.get(r["id"], [])
     chatter_idx = [i for i, r in enumerate(rows) if r["grp"] == "chatter"]
     return {"messages": rows, "n": len(rows),
             "chatter": chatter_idx}  # 前端折叠闲聊区间
+
+
+class ConversationSummaryBody(pydantic.BaseModel):
+    channel: str = Field(min_length=1, max_length=40)
+    conv: str = Field(min_length=1, max_length=200)
+    account: str = Field(default="", max_length=120)
+    force: bool = True
+    model: str = Field(default="", max_length=120)
+
+
+@app.get("/api/conversations/summary")
+def get_conversation_summary(channel: str, conv: str, account: str = "", force: bool = False):
+    summary = triage.summarize_conversation(channel, conv, account_key=account, force=force)
+    if not summary:
+        raise HTTPException(status_code=404, detail="该会话暂无消息可摘要")
+    return summary
+
+
+@app.post("/api/conversations/summary")
+def refresh_conversation_summary(body: ConversationSummaryBody):
+    summary = triage.summarize_conversation(
+        body.channel, body.conv, account_key=body.account,
+        force=body.force, model=body.model or None,
+    )
+    if not summary:
+        raise HTTPException(status_code=404, detail="该会话暂无消息可摘要")
+    return summary
+
+
+class TriageRunBody(pydantic.BaseModel):
+    message_id: int | None = None
+    limit: int = Field(default=30, ge=1, le=200)
+    async_mode: bool = True
+    only_unprocessed: bool = True
+    model: str = Field(default="", max_length=120)
+
+
+@app.get("/api/triage/status")
+def get_triage_status():
+    return triage.worker_status()
+
+
+@app.post("/api/triage/run")
+def run_triage(body: TriageRunBody):
+    if body.message_id is not None:
+        if body.async_mode:
+            queued = triage.enqueue_async_triage(body.message_id, model=body.model or None)
+            return {"ok": queued, "mode": "async", "queued": 1 if queued else 0,
+                    "reason": "" if queued else "未配置可用 LLM 或消息已在队列中"}
+        res = triage.triage_message_by_id(body.message_id, model=body.model or None)
+        if not res:
+            raise HTTPException(status_code=404, detail="消息不存在")
+        return {"ok": True, "mode": "sync", "result": res["result"], "message": res["message"]}
+    return triage.run_batch_triage(
+        limit=body.limit, async_mode=body.async_mode,
+        only_unprocessed=body.only_unprocessed, model=body.model or None,
+    )
+
+
+@app.get("/api/rag/stats")
+def get_rag_stats():
+    return rag.stats()
+
+
+@app.get("/api/rag/search")
+def search_rag(q: str = "", source_types: str = "", channel: str = "",
+               session_id: str = "", limit: int = 10):
+    types = [item.strip() for item in source_types.split(",") if item.strip()] or None
+    hits = rag.hybrid_search(
+        q, source_types=types, limit=limit, channel=channel, session_id=session_id,
+        subscribed_only=bool(types == ["message"]), exclude_chatter=True,
+    )
+    return {"query": q, "count": len(hits), "hits": hits}
+
+
+class RagReindexBody(pydantic.BaseModel):
+    force: bool = False
+
+
+@app.post("/api/rag/reindex")
+def reindex_rag(body: RagReindexBody = RagReindexBody()):
+    result = rag.sync_all(force=body.force, uploads_base=uploads.BASE)
+    return {"ok": True, "indexed": result, "stats": rag.stats()}
 
 
 @app.post("/api/messages/{mid}/star")
@@ -1918,12 +2013,21 @@ def get_knowledge_document(document_id: BoundedId):
 def create_knowledge(body: KnowledgeBody):
     document_id = db.insert("INSERT INTO knowledge_docs(title,content,source,created_at) VALUES(?,?,?,?)",
                            (body.title.strip(), body.content, body.source.strip(), db.now_iso()))
-    return db.q("SELECT * FROM knowledge_docs WHERE id=?", (document_id,))[0]
+    doc = db.q("SELECT * FROM knowledge_docs WHERE id=?", (document_id,))[0]
+    try:
+        rag.index_knowledge_doc(doc, force=True)
+    except Exception:  # noqa: BLE001
+        pass
+    return doc
 
 
 @app.delete("/api/knowledge/{document_id}")
 def delete_knowledge(document_id: BoundedId):
     db.ex("DELETE FROM knowledge_docs WHERE id=?", (document_id,))
+    try:
+        rag.delete_source("knowledge_doc", document_id)
+    except Exception:  # noqa: BLE001
+        pass
     return {"ok": True}
 
 
@@ -2075,7 +2179,8 @@ def get_settings():
     active = next((row for row in providers.list_providers() if row["is_default"]), None)
     return {"llm_base_url": config["base_url"], "llm_model": config["model"],
             "llm_models": "\n".join((active or {}).get("models", [])),
-            "has_key": bool(config["api_key"])}
+            "has_key": bool(config["api_key"]),
+            "embedding_model": db.get_setting("embedding_model", "")}
 
 
 class SettingsBody(pydantic.BaseModel):
@@ -2083,6 +2188,7 @@ class SettingsBody(pydantic.BaseModel):
     llm_api_key: str = ""
     llm_model: str = ""
     llm_models: str | None = None
+    embedding_model: str | None = None
 
 
 @app.post("/api/settings")
@@ -2099,6 +2205,8 @@ def save_settings(body: SettingsBody):
             "is_default": True}, active["id"] if active else None)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    if body.embedding_model is not None:
+        db.set_setting("embedding_model", body.embedding_model.strip()[:120])
     return {"ok": True}
 
 

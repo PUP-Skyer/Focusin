@@ -176,6 +176,35 @@ CREATE TABLE IF NOT EXISTS subscriptions(
   channel_key TEXT NOT NULL, account_key TEXT DEFAULT '', conv_key TEXT NOT NULL, conv_title TEXT,
   active INTEGER DEFAULT 1, added_at TEXT, keywords TEXT DEFAULT '[]',
   UNIQUE(channel_key, account_key, conv_key));
+
+CREATE TABLE IF NOT EXISTS conversation_summaries(
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  channel_key TEXT NOT NULL, account_key TEXT DEFAULT '', conv_key TEXT NOT NULL,
+  conv_title TEXT DEFAULT '', summary TEXT DEFAULT '',
+  key_points_json TEXT DEFAULT '[]', action_items_json TEXT DEFAULT '[]',
+  decisions_json TEXT DEFAULT '[]', participants_json TEXT DEFAULT '[]',
+  message_count INTEGER DEFAULT 0, last_msg_id INTEGER DEFAULT 0,
+  mode TEXT DEFAULT 'rule', updated_at TEXT,
+  UNIQUE(channel_key, account_key, conv_key));
+
+CREATE TABLE IF NOT EXISTS rag_chunks(
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  source_type TEXT NOT NULL,
+  source_id TEXT NOT NULL,
+  chunk_index INTEGER DEFAULT 0,
+  title TEXT DEFAULT '',
+  content TEXT NOT NULL,
+  tokens TEXT DEFAULT '',
+  meta_json TEXT DEFAULT '{}',
+  content_hash TEXT DEFAULT '',
+  embedding_model TEXT DEFAULT '',
+  embedding_dim INTEGER DEFAULT 0,
+  embedding_blob BLOB,
+  updated_at TEXT,
+  UNIQUE(source_type, source_id, chunk_index));
+CREATE INDEX IF NOT EXISTS idx_rag_source ON rag_chunks(source_type, source_id);
+CREATE VIRTUAL TABLE IF NOT EXISTS rag_chunks_fts USING fts5(
+  title, content, tokens, tokenize='unicode61');
 """
 
 
@@ -255,6 +284,14 @@ def init():
             c.execute("ALTER TABLE messages ADD COLUMN sender_id TEXT DEFAULT ''")
         if "sender_avatar" not in msg_cols:
             c.execute("ALTER TABLE messages ADD COLUMN sender_avatar TEXT DEFAULT ''")
+        if "triage_status" not in msg_cols:
+            c.execute("ALTER TABLE messages ADD COLUMN triage_status TEXT DEFAULT 'rule'")
+        if "triage_reason" not in msg_cols:
+            c.execute("ALTER TABLE messages ADD COLUMN triage_reason TEXT DEFAULT ''")
+        if "triage_confidence" not in msg_cols:
+            c.execute("ALTER TABLE messages ADD COLUMN triage_confidence REAL DEFAULT 0.0")
+        if "triage_meta" not in msg_cols:
+            c.execute("ALTER TABLE messages ADD COLUMN triage_meta TEXT DEFAULT '{}'")
         sub_cols = {r["name"] for r in c.execute("PRAGMA table_info(subscriptions)")}
         if "account_key" not in sub_cols:
             c.execute("ALTER TABLE subscriptions RENAME TO subscriptions_old")

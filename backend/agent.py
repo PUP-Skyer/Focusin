@@ -13,6 +13,7 @@ from contextlib import closing
 import db
 import llm
 import observability
+import rag
 import skills
 import triage
 import uploads
@@ -63,24 +64,19 @@ def _fmt_hit(m):
 def t_search_messages(args):
     query = (args.get("query") or "").strip()
     channel = str(args.get("channel") or "").strip()[:40]
-    for w in ["什么", "怎么", "帮我", "说了", "说啥", "关于", "到底", "有没有", "？", "?", "了", "的"]:
-        query = query.replace(w, "")
-    segs = [s for s in re.split(r"[，。,.！!？?\s]+", query) if len(s) >= 2]
-    if not segs and query:
-        segs = [query]
-    # bigram 混合召回：中文长句拆二元词组，任一命中即召回
-    bigrams = {query[i:i + 2] for i in range(len(query) - 1)} if len(query) >= 4 else set()
-    terms = list(dict.fromkeys(segs + list(bigrams)))
-    where = " OR ".join(["text LIKE ?"] * len(terms)) if terms else "1=1"
-    params = [f"%{t}%" for t in terms]
+    rows = []
+    if query:
+        rows = rag.search_messages(query, channel=channel, limit=8,
+                                   subscribed_only=True, exclude_chatter=True)
+        if not rows:
+            # 如有历史消息尚未建索引，自动补建后再试
+            rag.sync_all(force=False)
+            rows = rag.search_messages(query, channel=channel, limit=8,
+                                       subscribed_only=True, exclude_chatter=True)
     subscribed = ("EXISTS (SELECT 1 FROM subscriptions s WHERE s.active=1 "
                   "AND s.channel_key=messages.channel_key "
                   "AND s.account_key=messages.account_key "
                   "AND s.conv_key=messages.conv_key)")
-    rows = db.q(f"SELECT messages.* FROM messages WHERE ({where}) "
-                + ("AND messages.channel_key=? " if channel else "") +
-                f"AND grp != 'chatter' AND {subscribed} ORDER BY ts DESC LIMIT 8",
-                params + ([channel] if channel else []))
     if not rows:
         rows = db.q("SELECT messages.* FROM messages WHERE grp IN ('todo','schedule',"
                     "'important','notice') AND " + subscribed +
@@ -95,6 +91,30 @@ def t_search_knowledge(args):
     if not rows:
         return "知识库中没有找到相关文档。"
     return "\n\n".join(f"《{row['title']}》｜{row['source'] or '本地知识库'}\n{row['excerpt']}" for row in rows)
+
+
+def t_search_attachments(args, context=None):
+    query = str(args.get("query") or "").strip()
+    session_id = (context or {}).get("session_id", "")
+    hits = rag.search_attachments(query, session_id=session_id, limit=6)
+    if not hits:
+        return "当前会话附件中没有检索到相关片段。"
+    return "\n\n".join(
+        f"附件《{h['title']}》（附件#{h['source_id']}，匹配：{h['match_mode']}）\n{h['excerpt']}"
+        for h in hits
+    )
+
+
+def t_summarize_conversation(args):
+    channel = str(args.get("channel") or "").strip()
+    conv = str(args.get("conv") or "").strip()
+    account = str(args.get("account") or "").strip()
+    if not (channel and conv):
+        return {"ok": False, "reason": "请提供 channel 和 conv 参数"}
+    result = triage.summarize_conversation(channel, conv, account_key=account, force=bool(args.get("force")))
+    if not result:
+        return {"ok": False, "reason": "未找到该会话的消息"}
+    return result
 
 
 def t_list_schedule(args):
@@ -327,7 +347,7 @@ TOOLS = {
         "schema": {"type": "object", "properties": {
             "workspace_id": {"type": "integer"}, "path": {"type": "string"}}}},
     "read_workspace_file": {
-        "desc": "读取已授权工作区内的文本文件，敏感文件会被拒绝。",
+        "desc": "读取已授权工作区内的文本、PDF、Word (.docx) 或 Excel (.xlsx) 文件，敏感文件会被拒绝。",
         "risk": "safe", "handler": t_read_workspace_file,
         "schema": {"type": "object", "properties": {
             "workspace_id": {"type": "integer"}, "path": {"type": "string"}},
@@ -339,10 +359,25 @@ TOOLS = {
             "workspace_id": {"type": "integer"}, "path": {"type": "string"},
             "content": {"type": "string"}}, "required": ["path", "content"]}},
     "read_attachment": {
-        "desc": "读取当前会话上传的文本附件。",
+        "desc": "读取当前会话上传的附件内容（支持文本/代码、PDF、Word .docx、Excel .xlsx）。",
         "risk": "safe", "handler": t_read_attachment, "needs_context": True,
         "schema": {"type": "object", "properties": {
             "id": {"type": "integer"}}, "required": ["id"]}},
+    "search_attachments": {
+        "desc": "使用混合 RAG 检索当前会话上传的 PDF/Word/Excel/文本附件中的相关片段。",
+        "risk": "safe", "handler": t_search_attachments, "needs_context": True,
+        "schema": {"type": "object", "properties": {
+            "query": {"type": "string", "description": "检索关键词或问题"}},
+            "required": ["query"]}},
+    "summarize_conversation": {
+        "desc": "生成或获取指定会话的结构化智能摘要（含核心要点、行动项与结论）。",
+        "risk": "safe", "handler": t_summarize_conversation,
+        "schema": {"type": "object", "properties": {
+            "channel": {"type": "string", "description": "渠道：feishu、email、wechat、qq、dingtalk"},
+            "conv": {"type": "string", "description": "会话 key"},
+            "account": {"type": "string", "description": "可选账号 key"},
+            "force": {"type": "boolean", "description": "是否强制重新生成"}},
+            "required": ["channel", "conv"]}},
 }
 
 

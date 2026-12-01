@@ -6,12 +6,15 @@ import json
 import re
 
 import db
+import rag
 import triage
 
 
 def ingest(channel_key, conv_key, conv_title, sender, ts, text, dedup_key, account_key="",
-           links=None, attachments=None, sender_id="", sender_avatar="", grp_hint=None):
-    """入站一条消息。返回 (message, grp, event) 或 None（重复）。"""
+           links=None, attachments=None, sender_id="", sender_avatar="", grp_hint=None,
+           async_llm=True):
+    """入站一条消息：去重落库 → 规则即时分诊 → RAG 增量索引 → 异步 LLM 结构化精分诊。
+    返回 (message, grp, event) 或 None（重复）。"""
     now = db.now_iso()
     sender = db.sender_alias(channel_key, sender_id) or sender
     links_json = json.dumps(links or [], ensure_ascii=False)
@@ -24,9 +27,19 @@ def ingest(channel_key, conv_key, conv_title, sender, ts, text, dedup_key, accou
     if not row:
         return None
     m = row[0]
-    grp = grp_hint or triage.classify(m["text"], m["sender"])
-    db.ex("UPDATE messages SET sender=?, sender_id=?, sender_avatar=?, text=?, grp=?, links=? WHERE id=?",
-          (sender, sender_id, sender_avatar, text, grp, links_json, m["id"]))
+    rule_res = triage.rule_triage(m["text"], sender=sender, ts=ts, grp_hint=grp_hint)
+    grp = rule_res["grp"]
+    triage_meta = json.dumps({
+        "priority": rule_res["priority"],
+        "title": rule_res["title"],
+        "schedule_time": rule_res["schedule_time"],
+        "todo_text": rule_res["todo_text"],
+        "action_items": rule_res["action_items"],
+    }, ensure_ascii=False)
+    db.ex("UPDATE messages SET sender=?, sender_id=?, sender_avatar=?, text=?, grp=?, links=?, "
+          "triage_status=?, triage_reason=?, triage_confidence=?, triage_meta=? WHERE id=?",
+          (sender, sender_id, sender_avatar, text, grp, links_json,
+           "rule", rule_res["reason"], rule_res["confidence"], triage_meta, m["id"]))
     if channel_key == "feishu" and sender_id and sender and not sender.startswith(("ou_", "on_", "cli_")):
         db.ex("UPDATE messages SET sender=? WHERE channel_key='feishu' AND sender_id=?",
               (sender, sender_id))
@@ -53,8 +66,22 @@ def ingest(channel_key, conv_key, conv_title, sender, ts, text, dedup_key, accou
             rows = db.q("SELECT * FROM schedule_events WHERE source_msg_id=?", (m["id"],))
             event = rows[0] if rows else None
     elif grp == "todo":
-        db.ex("INSERT OR IGNORE INTO todos(text, source_msg_id, created_at) "
-              "VALUES(?,?,?)", (triage.event_title(m["text"]), m["id"], now))
+        existing_todo = db.q("SELECT id FROM todos WHERE source_msg_id=?", (m["id"],))
+        if not existing_todo:
+            db.ex("INSERT OR IGNORE INTO todos(text, source_msg_id, created_at) "
+                  "VALUES(?,?,?)", (triage.event_title(m["text"]), m["id"], now))
+
+    try:
+        rag.index_message(m, force=False)
+    except Exception:  # noqa: BLE001
+        pass
+
+    if async_llm and grp_hint is None:
+        try:
+            triage.enqueue_async_triage(m["id"])
+        except Exception:  # noqa: BLE001
+            pass
+
     return m, grp, event
 
 
